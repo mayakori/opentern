@@ -18,6 +18,7 @@ use std::{
 
 #[derive(Clone)]
 pub(crate) struct PriceBadge {
+    pub caption: String,
     pub color: Rgba,
     pub level: Option<f64>,
     pub market: Option<f64>,

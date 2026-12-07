@@ -114,6 +114,9 @@ pub struct Fired {
     pub symbol: String,
     pub time: i64,
     pub message: String,
+    /// None denotes a historical entry written before message provenance was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) generated: Option<bool>,
     #[serde(default)]
     pub level: Option<f64>,
     #[serde(default)]
@@ -124,41 +127,125 @@ pub struct Fired {
     pub(crate) body_prices: Vec<Range<usize>>,
 }
 
+/// Only recognise the exact price-condition syntax written by older app versions.
+/// Other numbers in a user's message can be times, quantities or indicator values.
+fn generated_price(summary: &str) -> Option<(opentern_engine::alerts::Op, f64)> {
+    use opentern_engine::alerts::Op;
+    let (label, number) = summary.strip_prefix("Price ")?.rsplit_once(' ')?;
+    let value: f64 = number.parse().ok()?;
+    if !value.is_finite() || num(value) != number { return None; }
+    let op = Op::ALL.into_iter().find(|op| op.name().eq_ignore_ascii_case(label))?;
+    Some((op, value))
+}
+
+fn mentions_ticker(text: &str, ticker: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    !ticker.is_empty() && text.match_indices(ticker).any(|(i, _)| {
+        !text[..i].ends_with(word) && !text[i + ticker.len()..].starts_with(word)
+    })
+}
+
+/// Separate the condition, the two price roles and any authored text before laying
+/// out a history row, a tooltip or a desktop notification.
+struct AlertCopy<'a> {
+    fired: &'a Fired,
+    ticker: Option<&'a str>,
+    condition: Option<String>,
+    price_condition: bool,
+    level: Option<f64>,
+    market: Option<f64>,
+    authored: bool,
+}
+
 impl Fired {
+    fn copy(&self) -> AlertCopy<'_> {
+        use opentern_engine::alerts::Op;
+        let ticker = self.symbol.rsplit(':').next().unwrap_or(&self.symbol);
+        let summary = self.message.strip_prefix(ticker).and_then(|s| s.strip_prefix(" — "));
+        let parsed = summary.and_then(generated_price)
+            .filter(|(_, level)| self.level.is_none_or(|stored| num(stored) == num(*level)));
+        let old_line = summary.is_some_and(|s| Op::ALL.into_iter()
+            .any(|op| s == format!("Price {} the line", op.name().to_lowercase())));
+        let generated = self.generated.unwrap_or(parsed.is_some() || old_line) && summary.is_some();
+        let price = parsed.filter(|_| generated);
+        let condition = match price {
+            Some((op, _)) => {
+                let direction = match (op, self.crossing_ink) {
+                    (Op::Crossing, Some(CrossingInk::Up(_))) => Op::CrossingUp,
+                    (Op::Crossing, Some(CrossingInk::Down(_))) => Op::CrossingDown,
+                    _ => op,
+                };
+                Some(tr(direction.name()).to_owned())
+            }
+            None if generated => summary.map(|s| trm(s).into_owned()),
+            None => None,
+        };
+        let mut level = self.level.or(price.map(|(_, v)| v));
+        let mut market = self.market_price;
+        // A filled {{close}} already gives the reader the market price.
+        let in_message = !generated && market.is_some_and(|p| {
+            let number = num(p);
+            self.body_prices.iter().any(|r| self.message.get(r.clone()) == Some(number.as_str()))
+        });
+        let same_price = level.zip(market).is_some_and(|(a, b)| num(a) == num(b));
+        if in_message || same_price { market = None; }
+        if in_message && same_price { level = None; }
+        let needs_symbol = (generated || self.level.is_some() || self.market_price.is_some())
+            && !mentions_ticker(&self.name, ticker)
+            && (generated || !mentions_ticker(&self.message, ticker));
+        AlertCopy { fired: self, ticker: needs_symbol.then_some(ticker), condition,
+            price_condition: price.is_some(), level, market, authored: !generated }
+    }
+
     fn display(&self, single_line: bool) -> (String, Option<PriceInk>) {
+        self.copy().render(single_line, true)
+    }
+}
+
+impl AlertCopy<'_> {
+    fn render(&self, single_line: bool, prices: bool) -> (String, Option<PriceInk>) {
         let mut text = String::new();
         let mut ranges = Vec::new();
-        for (label, number) in [("Alert level", self.level), ("Market price", self.market_price)] {
-            if let Some(n) = number {
-                if text.is_empty() { text.push_str(self.symbol.rsplit(':').next().unwrap_or(&self.symbol)); }
-                text.push_str(" · ");
-                text.push_str(tr(label));
-                text.push(' ');
+        let separate = |s: &mut String| { if !s.is_empty() { s.push_str(" · "); } };
+        if let Some(ticker) = self.ticker { text.push_str(ticker); }
+        if let Some(condition) = &self.condition {
+            separate(&mut text);
+            text.push_str(condition);
+        }
+        if prices {
+            for (label, value) in [("Alert level", self.level), ("Market price", self.market)] {
+                let Some(value) = value else { continue };
+                if label == "Alert level" && self.price_condition {
+                    text.push(' ');
+                } else {
+                    separate(&mut text);
+                    text.push_str(tr(label));
+                    text.push(' ');
+                }
                 let start = text.len();
-                text.push_str(&num(n));
+                text.push_str(&num(value));
                 ranges.push(start..text.len());
             }
         }
-        if !text.is_empty() { text.push_str(if single_line { " · " } else { "\n" }); }
-        let message = shown(&self.symbol, &self.message);
-        let push_plain = |out: &mut String, s: &str| {
-            if single_line { out.push_str(&s.replace('\n', " · ")); } else { out.push_str(s); }
-        };
-        let mut last = 0;
-        for original in &self.body_prices {
-            let Some(price) = self.message.get(original.clone()).filter(|s| !s.is_empty()) else { continue };
-            let range = if message == self.message { original.clone() }
-                else if original.end == self.message.len() && message.ends_with(price) { message.len()-price.len()..message.len() }
-                else { continue };
-            if range.start < last { continue; }
-            push_plain(&mut text, &message[last..range.start]);
-            let start = text.len();
-            text.push_str(price);
-            ranges.push(start..text.len());
-            last = range.end;
+        if self.authored && !self.fired.message.is_empty() {
+            if !text.is_empty() { text.push_str(if single_line { " · " } else { "\n" }); }
+            let message = &self.fired.message;
+            let plain = |out: &mut String, s: &str| {
+                if single_line {out.push_str(&s.replace('\n', " · "));} else {out.push_str(s);}
+            };
+            let mut last = 0;
+            for r in &self.fired.body_prices {
+                if r.start < last || r.is_empty() {continue;}
+                let Some(value) = message.get(r.clone()) else {continue};
+                plain(&mut text, &message[last..r.start]);
+                let start = text.len();
+                text.push_str(value);
+                ranges.push(start..text.len());
+                last = r.end;
+            }
+            plain(&mut text, &message[last..]);
         }
-        push_plain(&mut text, &message[last..]);
-        (text, self.crossing_ink.map(|ink| PriceInk { color: ink.color(), ranges }))
+        (text, self.fired.crossing_ink.map(|ink| PriceInk {color: ink.color(), ranges}))
     }
 }
 
@@ -523,20 +610,15 @@ impl Alerts {
         let time = jiff::Timestamp::from_millisecond(now)
             .map(|t| t.to_string())
             .unwrap_or_default();
+        let generated = script_message.is_empty() && a.message.trim().is_empty();
         let mut body_prices = Vec::new();
         let message = if !script_message.is_empty() {
             script_message
         } else if a.message.trim().is_empty() {
-            let text = format!("{} — {}", ticker, a.condition.summary());
-            if crossing_ink.is_some() && matches!(a.condition, Condition::Price { .. })
-                && let Some((_, number)) = text.rsplit_once(' ')
-            {
-                body_prices.push(text.len()-number.len()..text.len());
-            }
-            text
+            format!("{} — {}", ticker, a.condition.summary())
         } else {
             let fill = |s: &str| opentern_engine::alerts::fill_message(s, &ticker, &exchange, &a.tf, price, &time);
-            if crossing_ink.is_some() && a.message.contains("{{close}}") {
+            if a.message.contains("{{close}}") {
                 let number = fill("{{close}}");
                 let mut text = String::new();
                 for (i, part) in a.message.split("{{close}}").enumerate() {
@@ -551,7 +633,7 @@ impl Alerts {
             } else { fill(&a.message) }
         };
         // Kept in English, sent in the interface's language.
-        let body = if message == format!("{ticker} — {}", a.condition.summary()) {
+        let body = if generated {
             format!("{ticker} — {}", condition(&a.condition))
         } else {
             message.clone()
@@ -567,6 +649,7 @@ impl Alerts {
             symbol: a.symbol.clone(),
             time: now,
             message: message.clone(),
+            generated: Some(generated),
             level: a.triggered_level,
             market_price: price.is_finite().then_some(price),
             crossing_ink,
@@ -587,12 +670,13 @@ impl Alerts {
                 .flatten()
                 .filter(|c| !c.trim().is_empty());
             let email = a.email.then(|| email_to(store)).flatten();
+            let copy = f.copy();
             let _ = tx.send(Delivery {
                 title: format!("Opentern: {name}"),
-                desktop_body: f.display(false).0,
+                desktop_body: copy.render(false, true).0,
                 #[cfg(windows)]
                 price_image: crossing_ink.map(|ink| (store.dir().join("cache/alert-price-cards"),
-                    crate::toast_prices::PriceBadge { color: ink.color(), level: f.level, market: f.market_price })),
+                    crate::toast_prices::PriceBadge { color: ink.color(), level: copy.level, market: copy.market, caption: copy.render(false, false).0 })),
                 body,
                 notify: a.notify,
                 sound: a.sound,
@@ -655,17 +739,6 @@ fn condition_on(ticker: &str, c: &Condition) -> String {
 pub(crate) fn num(v: f64) -> String {
     let s = format!("{v:.8}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
-}
-
-/// A fired alert's message as people read it: the default one ("BTCUSDT —
-/// Price crossing 81650") is kept in English and translated here; the
-/// user's own and a script's stay as written.
-pub(crate) fn shown(symbol: &str, message: &str) -> String {
-    let ticker = symbol.rsplit(':').next().unwrap_or(symbol);
-    match message.split_once(" — ") {
-        Some((t, rest)) if t == ticker => format!("{t} — {}", trm(rest)),
-        _ => message.to_string(),
-    }
 }
 
 /// The email settings, if they're filled in.

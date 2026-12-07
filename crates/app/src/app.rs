@@ -644,6 +644,7 @@ impl App {
                         level: None,
                         market_price: None,
                         crossing_ink: None,
+                        generated: None,
                         body_prices: Vec::new(),
                     });
                 }
