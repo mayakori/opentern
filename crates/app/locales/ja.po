@@ -1385,6 +1385,9 @@ msgstr "スクリプトエディターの入力補完"
 msgid "Confirm inputs"
 msgstr "入力を確認"
 
+msgid "Confirmed after 1m close"
+msgstr "1分足の確定後に確認"
+
 msgid "Connecting"
 msgstr "接続中"
 

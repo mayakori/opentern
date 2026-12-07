@@ -33,7 +33,7 @@ struct Feed {
     /// over the whole history on every tick).
     sessions: Vec<bool>,
     tz: jiff::tz::TimeZone,
-    prices: Option<crossbeam_channel::Receiver<opentern_data::alert_prices::Update>>,
+    prices: Option<crossbeam_channel::Receiver<opentern_data::alert_prices::FeedUpdate>>,
     /// Bumped on every change; `resets` when the whole series is replaced.
     version: u64,
     resets: u64,
@@ -151,7 +151,7 @@ impl Watcher {
         self.runs.retain(|(id, _), _| ids.contains(id));
     }
 
-    pub fn price_batches(&self) -> Vec<(String, String, Vec<opentern_data::alert_prices::Update>)> {
+    pub fn price_batches(&self) -> Vec<(String, String, Vec<opentern_data::alert_prices::FeedUpdate>)> {
         self.feeds
             .values()
             .filter_map(|feed| {
@@ -465,11 +465,13 @@ mod tests {
             bar_time_ms: 60_000,
             stream: 1,
         };
-        ticks.send(update).unwrap();
+        ticks
+            .send(opentern_data::alert_prices::FeedUpdate::Tick(update))
+            .unwrap();
         let batches = w.price_batches();
         assert_eq!(batches.len(), 1);
         assert_eq!(batches[0].0, symbol.id);
-        assert_eq!(batches[0].2[0].tick, update.tick);
+        assert!(matches!(batches[0].2[0], opentern_data::alert_prices::FeedUpdate::Tick(u) if u.tick==update.tick));
     }
 
     #[test]

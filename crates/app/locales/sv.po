@@ -1385,6 +1385,9 @@ msgstr "Kodförslag i Skriptredigeraren"
 msgid "Confirm inputs"
 msgstr "Bekräfta inmatningar"
 
+msgid "Confirmed after 1m close"
+msgstr "Bekräftat efter minutstapelns stängning"
+
 msgid "Connecting"
 msgstr "Ansluter"
 

@@ -1385,6 +1385,9 @@ msgstr "Автодополнение в редакторе скриптов"
 msgid "Confirm inputs"
 msgstr "Подтвердить параметры"
 
+msgid "Confirmed after 1m close"
+msgstr "Подтверждено после закрытия минутной свечи"
+
 msgid "Connecting"
 msgstr "Подключение"
 

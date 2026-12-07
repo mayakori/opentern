@@ -1385,6 +1385,9 @@ msgstr "La complétion dans l’Éditeur de scripts"
 msgid "Confirm inputs"
 msgstr "Confirmer les paramètres"
 
+msgid "Confirmed after 1m close"
+msgstr "Confirmé après la clôture de la bougie de 1 min"
+
 msgid "Connecting"
 msgstr "Connexion"
 

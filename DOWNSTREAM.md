@@ -5,6 +5,7 @@
 - [기능별 변경과 다음 버전 이식 절차](docs/downstream/README.ko.md)
 - [발동선·가격표의 호버 해제](docs/downstream/README.ko.md#발동선-호버-해제)
 - [Yahoo 프리·애프터장 현재가로 가격 알림 판정](docs/downstream/README.ko.md#yahoo-확장장-가격-알림)
+- [Yahoo 직전 마감봉으로 놓친 돌파 확인](docs/downstream/README.ko.md#조회-사이에-놓친-yahoo-가격-돌파)
 - [가격 알림 회귀 검사와 공개 입력](docs/downstream/replay/README.md)
 - [공식 버전에서의 지연 시세 재현 자료](docs/downstream/binance-stale-quote-repro.zip)
 

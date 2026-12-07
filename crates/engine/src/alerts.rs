@@ -362,10 +362,36 @@ pub struct Watch {
     last_in_bucket: Option<(f64, f64)>,
     prev_close: Option<(f64, f64)>,
     fired_bucket: Option<i64>,
+    previous_fired_bucket: Option<i64>,
     last_fire: Option<i64>,
 }
 
 impl Watch {
+    /// Claim a bar-confirmed hit without feeding its extremes into the live crossing detector.
+    pub(crate) fn confirm_frequency(&mut self, freq: Freq, bucket: i64, now: i64) -> bool {
+        let allowed = match freq {
+            Freq::Once => true,
+            Freq::EveryTime => self.last_fire.is_none_or(|t| now - t >= 1000),
+            Freq::OncePerBar => self.fired_bucket != Some(bucket) && self.previous_fired_bucket != Some(bucket),
+            Freq::OncePerBarClose => false,
+        };
+        if allowed {
+            self.note_bucket(bucket);
+            self.last_fire = Some(now);
+        }
+        allowed
+    }
+
+    fn note_bucket(&mut self, bucket: i64) {
+        match self.fired_bucket {
+            Some(last) if last > bucket => self.previous_fired_bucket = Some(bucket),
+            Some(last) if last == bucket => {}
+            other => {
+                self.previous_fired_bucket = other;
+                self.fired_bucket = Some(bucket);
+            }
+        }
+    }
     /// Rebase after a feed gap without discarding frequency throttles.
     pub fn reset_samples(&mut self) {
         self.prev = None;
@@ -415,6 +441,9 @@ impl Watch {
         self.bucket = bucket;
         self.last_in_bucket = Some(cur);
         if fire {
+            if self.fired_bucket != Some(bucket) {
+                self.previous_fired_bucket = self.fired_bucket;
+            }
             self.fired_bucket = Some(bucket);
             self.last_fire = Some(now);
         }

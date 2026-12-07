@@ -1385,6 +1385,9 @@ msgstr "脚本编辑器中的自动补全"
 msgid "Confirm inputs"
 msgstr "确认输入"
 
+msgid "Confirmed after 1m close"
+msgstr "1 分钟 K 线收盘后确认"
+
 msgid "Connecting"
 msgstr "连接中"
 

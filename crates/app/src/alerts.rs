@@ -124,6 +124,24 @@ pub fn send_email(e: &EmailTo, password: &str, subject: &str, body: &str) -> Res
     mailer.send(&msg).map(|_| ()).map_err(|err| err.to_string())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct YahooMinuteConfirmation {
+    pub bar: opentern_core::Bar,
+    pub direction: opentern_engine::alerts::Op,
+}
+impl YahooMinuteConfirmation {
+    fn label(self) -> String {
+        let minute = jiff::Timestamp::from_millisecond(self.bar.time)
+            .map(|t| {
+                t.to_zoned(jiff::tz::TimeZone::system())
+                    .strftime("%H:%M %Z")
+                    .to_string()
+            })
+            .unwrap_or_else(|_| self.bar.time.to_string());
+        format!("{} · {}", minute, tr("Confirmed after 1m close"))
+    }
+}
+
 /// One fired alert, as kept in the log.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Fired {
@@ -141,6 +159,8 @@ pub struct Fired {
     pub market_price: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price_decision: Option<PriceDecision>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) yahoo_minute: Option<YahooMinuteConfirmation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) crossing_ink: Option<CrossingInk>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -252,7 +272,11 @@ impl AlertCopy<'_> {
                 s.push_str(" · ");
             }
         };
+        if let Some(c) = self.fired.yahoo_minute {
+            text.push_str(&c.label());
+        }
         if let Some(ticker) = self.ticker {
+            separate(&mut text);
             text.push_str(ticker);
         }
         if let Some(condition) = &self.condition {
@@ -315,6 +339,7 @@ pub struct Delivery {
     pub title: String,
     pub body: String,
     pub desktop_body: String,
+    pub webhook_body: Option<String>,
     #[cfg(windows)]
     pub symbol: String,
     #[cfg(windows)]
@@ -334,6 +359,7 @@ pub struct Hit {
     pub i: usize,
     pub message: String,
     pub symbol: Option<String>,
+    pub(crate) yahoo_minute: Option<YahooMinuteConfirmation>,
 }
 
 impl Hit {
@@ -342,6 +368,7 @@ impl Hit {
             i,
             message: String::new(),
             symbol: None,
+            yahoo_minute: None,
         }
     }
 }
@@ -442,7 +469,8 @@ fn deliver(d: &Delivery) {
         play_price_alert_sound();
     }
     if !d.webhook.trim().is_empty() {
-        let json = serde_json::from_str::<serde_json::Value>(&d.body).is_ok();
+        let webhook_body = d.webhook_body.as_deref().unwrap_or(&d.body);
+        let json = serde_json::from_str::<serde_json::Value>(webhook_body).is_ok();
         let r = opentern_core::net::agent()
             .post(d.webhook.trim())
             .header(
@@ -453,7 +481,7 @@ fn deliver(d: &Delivery) {
                     "text/plain; charset=utf-8"
                 },
             )
-            .send(&d.body);
+            .send(webhook_body);
         // The URL may hold a secret: say which host failed, not the URL.
         if let Err(e) = r {
             let host = d.webhook.split('/').nth(2).unwrap_or("webhook");
@@ -523,7 +551,7 @@ fn price_sound_with_fallback(wav: impl FnOnce() -> bool, default: impl FnOnce() 
 
 impl Alerts {
     pub fn load(store: &opentern_core::Store, scripts: std::path::PathBuf) -> Alerts {
-        let list = store
+        let list: Vec<_> = store
             .alerts()
             .into_iter()
             .filter_map(|(id, json)| {
@@ -547,13 +575,19 @@ impl Alerts {
             .into_iter()
             .filter_map(|(_, _, json)| serde_json::from_str(&json).ok())
             .collect();
+        let since = now_ms();
+        let cursors = list
+            .iter()
+            .filter(|(a, _)| a.active && matches!(a.condition, Condition::Price { .. }))
+            .map(|(a, _)| (a.id, PriceCursor::armed_at(since)))
+            .collect();
         let (tx, delivery) = deliverer().unzip();
         Alerts {
             list,
             log,
             fed: HashMap::new(),
             subs: HashMap::new(),
-            cursors: HashMap::new(),
+            cursors,
             seen: HashMap::new(),
             tx,
             delivery,
@@ -618,7 +652,15 @@ impl Alerts {
             }
             (Err(_), None) => {}
         }
-        self.cursors.remove(&id);
+        if self
+            .list
+            .iter()
+            .any(|(a, _)| a.id == id && a.active && matches!(a.condition, Condition::Price { .. }))
+        {
+            self.cursors.insert(id, PriceCursor::armed_at(now_ms()));
+        } else {
+            self.cursors.remove(&id);
+        }
         self.fed.retain(|k, _| k.0 != id);
         self.seen.retain(|k, _| k.0 != id);
         self.subs.retain(|k, _| k.0 != id);
@@ -668,6 +710,50 @@ impl Alerts {
             }
         }
         Ok(inverse)
+    }
+
+    pub(crate) fn feed_hits(
+        &mut self,
+        symbol: &str,
+        tf: &str,
+        update: opentern_data::alert_prices::FeedUpdate,
+        now: i64,
+        drawing: impl Fn(&Alert) -> Option<Condition>,
+    ) -> Vec<(Hit, Option<PriceDecision>)> {
+        use opentern_data::alert_prices::FeedUpdate;
+        match update {
+            FeedUpdate::Tick(t) => self
+                .price_hits(symbol, tf, t, now, drawing)
+                .into_iter()
+                .map(|(i, d)| (Hit::price(i), Some(d)))
+                .collect(),
+            FeedUpdate::YahooMinute { bar, stream, bucket } => {
+                let mut hits = Vec::new();
+                let subminute = opentern_core::Timeframe::parse(tf)
+                    .and_then(|t| t.millis())
+                    .is_some_and(|ms| ms < 60_000);
+                for (i, (a, watch)) in self.list.iter_mut().enumerate() {
+                    if subminute && a.freq == Freq::OncePerBar {
+                        continue;
+                    }
+                    if a.symbol != symbol || a.tf != tf || !a.active || !matches!(a.condition, Condition::Price { .. })
+                    {
+                        continue;
+                    }
+                    if let Some(direction) = self
+                        .cursors
+                        .entry(a.id)
+                        .or_default()
+                        .confirm_yahoo_minute(watch, a, bar, stream, bucket, now)
+                    {
+                        let mut hit = Hit::price(i);
+                        hit.yahoo_minute = Some(YahooMinuteConfirmation { bar, direction });
+                        hits.push((hit, None));
+                    }
+                }
+                hits
+            }
+        }
     }
 
     /// Only these observations may drive a price or drawing-level alert.
@@ -781,6 +867,7 @@ impl Alerts {
                             // made or the app starts; only new ones do.
                             if seen.insert((time, message.clone())) && !first {
                                 fire.push(Hit {
+                                    yahoo_minute: None,
                                     i,
                                     message,
                                     symbol: symbol.clone(),
@@ -800,6 +887,7 @@ impl Alerts {
                         };
                         if w.feed(a, v, l, now, b) {
                             fire.push(Hit {
+                                yahoo_minute: None,
                                 i,
                                 message: String::new(),
                                 symbol,
@@ -835,17 +923,25 @@ impl Alerts {
             i,
             message: script_message,
             symbol,
+            yahoo_minute,
         } = hit;
         let now = now_ms();
         let (a, watch) = &mut self.list[i];
-        let price = decision.map_or(price, |d| d.current.tick.price);
+        let price = yahoo_minute.map_or_else(|| decision.map_or(price, |d| d.current.tick.price), |c| c.bar.close);
         let sample = decision
             .map(|d| (d.current.tick.price, d.current.level))
             .or_else(|| match &symbol {
                 Some(s) => self.subs.get(&(a.id, s.clone())).and_then(|w| w.firing_sample(a.freq)),
                 None => watch.firing_sample(a.freq),
             });
-        let crossing_ink = CrossingInk::at_fire(a, sample, colors);
+        let crossing_ink = match yahoo_minute {
+            None => CrossingInk::at_fire(a, sample, colors),
+            Some(c) => match c.direction {
+                opentern_engine::alerts::Op::CrossingUp => Some(CrossingInk::Up(colors[0])),
+                opentern_engine::alerts::Op::CrossingDown => Some(CrossingInk::Down(colors[1])),
+                _ => None,
+            },
+        };
         a.fired += 1;
         a.last_fired = Some(now);
         a.triggered_level = match a.condition {
@@ -914,7 +1010,8 @@ impl Alerts {
             message: message.clone(),
             generated: Some(generated),
             level: a.triggered_level,
-            market_price: price.is_finite().then_some(price),
+            market_price: (yahoo_minute.is_none() && price.is_finite()).then_some(price),
+            yahoo_minute,
             price_decision: decision,
             crossing_ink,
             body_prices,
@@ -952,7 +1049,12 @@ impl Alerts {
                         },
                     )
                 }),
-                body,
+                // Keep authored webhook payloads intact, including structured JSON.
+                webhook_body: (yahoo_minute.is_some() && !generated).then(|| body.clone()),
+                body: match yahoo_minute {
+                    Some(c) => format!("{} · {body}", c.label()),
+                    _ => body,
+                },
                 notify: a.notify,
                 sound: a.sound,
                 #[cfg(windows)]
@@ -1450,7 +1552,7 @@ impl App {
         for (symbol, tf, batch) in self.alerts.watcher.price_batches() {
             for update in batch {
                 let chart = &self.chart;
-                let hits = self.alerts.price_hits(&symbol, &tf, update, now_ms(), |a| {
+                let hits = self.alerts.feed_hits(&symbol, &tf, update, now_ms(), |a| {
                     if chart.symbol.id == symbol
                         && let Condition::Line {
                             drawing: Some(id), op, ..
@@ -1465,8 +1567,8 @@ impl App {
                         None
                     }
                 });
-                for (i, decision) in hits {
-                    self.fire_alert(Hit::price(i), Some(decision));
+                for (hit, decision) in hits {
+                    self.fire_alert(hit, decision);
                 }
             }
         }
@@ -2065,6 +2167,101 @@ mod tests {
         assert!(d.app.store.alerts().is_empty());
     }
 
+    #[test]
+    fn a_confirmed_soxx_alert_is_stored_and_delivered_separately_from_ticks() {
+        use opentern_data::alert_prices::FeedUpdate;
+        use opentern_engine::alerts::Op;
+        let dir = std::env::temp_dir().join(format!("opentern-yahoo-minute-log-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut store = opentern_core::Store::open(&dir).unwrap();
+        let mut alerts = Alerts::load(&store, dir.join("scripts"));
+        let start = now_ms().div_euclid(60_000) * 60_000 + 60_000;
+        let bar = opentern_core::Bar {
+            time: start,
+            open: 131.21,
+            high: 131.375,
+            low: 131.05,
+            close: 131.17,
+            volume: 174097.0,
+        };
+        let mk = |bar: opentern_core::Bar| FeedUpdate::YahooMinute {
+            bar,
+            stream: 1,
+            bucket: bar.time,
+        };
+        let a = Alert {
+            symbol: "NASDAQ:SOXX".into(),
+            tf: "1m".into(),
+            active: true,
+            freq: Freq::Once,
+            condition: Condition::Price {
+                op: Op::Crossing,
+                value: 131.10,
+            },
+            notify: false,
+            sound: false,
+            ..Alert::default()
+        };
+        alerts.save(&mut store, a);
+        assert!(
+            alerts
+                .feed_hits("OTHER", "1m", mk(bar), start + 64_000, |_| None)
+                .is_empty()
+        );
+        let mut hits = alerts.feed_hits("NASDAQ:SOXX", "1m", mk(bar), start + 64_000, |_| None);
+        assert_eq!(hits.len(), 1);
+        let (hit, tick) = hits.pop().unwrap();
+        assert!(tick.is_none());
+        let f = alerts.fire(
+            &mut store,
+            hit,
+            f64::NAN,
+            [Rgba::hex(0xff00), Rgba::hex(0xff0000)],
+            tick,
+        );
+        assert!(f.market_price.is_none() && f.price_decision.is_none());
+        let ev = f.yahoo_minute.unwrap();
+        assert_eq!((ev.bar, ev.direction), (bar, Op::CrossingDown));
+        assert!(f.display(false).0.contains(&ev.label()));
+        assert!(f.copy().render(false, true).0.contains(&ev.label()));
+        assert_eq!(alerts.list[0].0.fired, 1);
+        assert!(!alerts.list[0].0.active);
+        let loaded = Alerts::load(&store, dir.join("scripts"));
+        assert_eq!(loaded.log[0].yahoo_minute, Some(ev));
+        assert!(
+            alerts
+                .feed_hits("NASDAQ:SOXX", "1m", mk(bar), start + 65_000, |_| None)
+                .is_empty()
+        );
+        // Rearming, editing and restarting must not recover the minute that just ended.
+        let past = now_ms().div_euclid(60_000) * 60_000 - 60_000;
+        let mut a = alerts.list[0].0.clone();
+        a.active = true;
+        a.created = past - 60_000;
+        alerts.save(&mut store, a.clone());
+        let past_bar = opentern_core::Bar { time: past, ..bar };
+        assert!(
+            alerts
+                .feed_hits("NASDAQ:SOXX", "1m", mk(past_bar), now_ms(), |_| None)
+                .is_empty()
+        );
+        a.condition = Condition::Price {
+            op: Op::CrossingDown,
+            value: 131.11,
+        };
+        alerts.save(&mut store, a);
+        assert!(
+            alerts
+                .feed_hits("NASDAQ:SOXX", "1m", mk(past_bar), now_ms(), |_| None)
+                .is_empty()
+        );
+        let mut restarted = Alerts::load(&store, dir.join("scripts"));
+        assert!(
+            restarted
+                .feed_hits("NASDAQ:SOXX", "1m", mk(past_bar), now_ms(), |_| None)
+                .is_empty()
+        );
+    }
     /// An alert that fired keeps its memory: "once per bar" means once,
     /// though firing saves it (its count).
     #[test]

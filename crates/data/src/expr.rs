@@ -617,7 +617,7 @@ impl Provider for ExprProvider {
         &self,
         _: &Symbol,
         tf: Timeframe,
-        sink: &mut dyn FnMut(Option<opentern_core::price_tick::PriceTick>) -> bool,
+        sink: &mut dyn FnMut(Option<crate::alert_prices::Sample>) -> bool,
     ) -> Result<()> {
         use opentern_core::price_tick::{PriceSource, PriceTick};
         let segment = self.segs.last().expect("a segment");
@@ -667,7 +667,7 @@ impl Provider for ExprProvider {
                         let mut combined = PriceTick::new(segment.expr.eval(&values), at, PriceSource::DerivedLegs);
                         serial += 1;
                         combined.sequence = Some(serial);
-                        if !sink(Some(combined)) {
+                        if !sink(Some(crate::alert_prices::Sample::Tick(combined))) {
                             break Ok(());
                         }
                     } else if !sink(None) {

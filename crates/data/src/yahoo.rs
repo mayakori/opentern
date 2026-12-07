@@ -44,6 +44,7 @@ struct ChartReply {
     meta: serde_json::Value,
     provisional: Option<i64>,
     extended_tick: Option<PriceTick>,
+    closed_minute: Option<Bar>,
 }
 
 /// The 1m chart can end with a single quote at its own second in pre/post market.
@@ -87,6 +88,53 @@ fn extended_tick(result: &serde_json::Value) -> Option<PriceTick> {
         provider::secs_ms(second)?,
         PriceSource::YahooQuote,
     ))
+}
+
+/// Only an exchange-aligned raw OHLC row followed by a newer provider timestamp.
+fn closed_minute(result: &serde_json::Value, symbol: &str, now: i64) -> Option<Bar> {
+    let meta = &result["meta"];
+    if meta["dataGranularity"] != "1m" || !meta["symbol"].as_str()?.eq_ignore_ascii_case(symbol) {
+        return None;
+    }
+    let end = now.div_euclid(60_000) * 60;
+    let start = end - 60;
+    let times = result["timestamp"].as_array()?;
+    let last = times.last()?.as_i64()?;
+    if last < end || provider::secs_ms(last)? > now + 5000 {
+        return None;
+    }
+    let mut indices = times
+        .iter()
+        .enumerate()
+        .rev()
+        .take_while(|(_, t)| t.as_i64().is_some_and(|v| v >= start))
+        .filter(|(_, t)| t.as_i64() == Some(start));
+    let (i, _) = indices.next()?;
+    if indices.next().is_some() {
+        return None;
+    }
+    let q = &result["indicators"]["quote"][0];
+    // A future/current empty grid row is not evidence of a subsequent trade.
+    let last_close = q["close"].as_array()?.last()?.as_f64()?;
+    if !last_close.is_finite() || last_close <= 0.0 {
+        return None;
+    }
+    let field = |k: &str| {
+        let col = q[k].as_array()?;
+        if col.len() != times.len() {
+            return None;
+        }
+        col[i].as_f64()
+    };
+    let b = Bar {
+        time: provider::secs_ms(start)?,
+        open: field("open")?,
+        high: field("high")?,
+        low: field("low")?,
+        close: field("close")?,
+        volume: field("volume")?,
+    };
+    (b.low > 0.0 && b.low <= b.open.min(b.close) && b.high >= b.open.max(b.close) && b.volume >= 0.0).then_some(b)
 }
 
 /// Select a single fresh observation for this symbol. Conflicting prices at
@@ -793,6 +841,7 @@ impl Yahoo {
                 meta,
                 provisional: None,
                 extended_tick: None,
+                closed_minute: None,
             });
         }
         let (iv, _) = interval(tf).ok_or_else(|| Error::Bad(format!("Yahoo has no {} bars", tf.label())))?;
@@ -819,6 +868,11 @@ impl Yahoo {
         } else {
             None
         };
+        let raw_minute = (iv == "1m"
+            && matches!(sym.kind, AssetKind::Stock | AssetKind::Fund)
+            && opentern_core::calendar::Market::of(sym) == opentern_core::calendar::Market::Us)
+            .then(|| closed_minute(&v["chart"]["result"][0], &ticker(&sym.id), provider::now_ms()))
+            .flatten();
         let mut provisional = None;
         if let Some(step) = tf.millis().filter(|_| tf.is_intraday()) {
             provisional = fold_now_point(&mut bars, &meta, step, self.prepost);
@@ -852,7 +906,16 @@ impl Yahoo {
         {
             return Err(Error::Bad(format!("Yahoo sent {g} bars instead of {iv}.")));
         }
+        // Never recover from a reconstructed candle, an adjusted split, or a rejected stray print.
+        let closed_minute = raw_minute.filter(|b| {
+            provisional != Some(b.time)
+                && bars
+                    .binary_search_by_key(&b.time, |a| a.time)
+                    .ok()
+                    .is_some_and(|i| bars[i] == *b)
+        });
         Ok(ChartReply {
+            closed_minute,
             bars,
             meta,
             provisional,
@@ -998,10 +1061,17 @@ impl Provider for Yahoo {
                     meta,
                     provisional,
                     extended_tick,
+                    closed_minute,
                 } = self.since_with_meta(sym, tf, since)?;
                 if let Some(tick) =
                     alert_quote(&meta, &ticker(&sym.id), self.prepost, extended_tick, provider::now_ms())
                     && !sink(Live::Price(tick))
+                {
+                    return Ok(());
+                }
+                // Give live evidence priority if this poll carried both.
+                if let Some(b) = closed_minute
+                    && !sink(Live::YahooMinute(b))
                 {
                     return Ok(());
                 }
@@ -1190,6 +1260,32 @@ pub(crate) fn urlencode(s: &str) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn confirmed_minute_requires_a_completed_raw_row_and_a_later_provider_observation() {
+        use serde_json::json;
+        let raw = json!({"meta":{"symbol":"SOXX","dataGranularity":"1m"},"timestamp":[60,120,180,184],
+            "indicators":{"quote":[{"open":[131.0,131.21,null,131.4],"high":[131.3,131.375,null,131.4],
+            "low":[130.8,131.05,null,131.4],"close":[131.2,131.17,null,131.4],"volume":[100,174097,null,0]}]}});
+        let b = closed_minute(&raw, "SOXX", 184_100).unwrap();
+        assert_eq!((b.time, b.low, b.close, b.volume), (120_000, 131.05, 131.17, 174097.0));
+        assert!(closed_minute(&raw, "OTHER", 184_100).is_none());
+        assert!(closed_minute(&raw, "SOXX", 244_100).is_none());
+        for (path, value) in [
+            ("/timestamp/1", json!(125)),
+            ("/timestamp/3", json!(175)),
+            ("/timestamp/3", json!(245)),
+            ("/timestamp/2", json!(120)),
+            ("/indicators/quote/0/close/3", json!(null)),
+            ("/indicators/quote/0/high/1", json!(null)),
+            ("/indicators/quote/0/low/1", json!(140.0)),
+            ("/indicators/quote/0/volume", json!([1, 2])),
+            ("/meta/dataGranularity", json!("1d")),
+        ] {
+            let mut invalid = raw.clone();
+            *invalid.pointer_mut(path).unwrap() = value;
+            assert!(closed_minute(&invalid, "SOXX", 184_100).is_none(), "{path}");
+        }
+    }
     fn extended_reply(session: &str) -> serde_json::Value {
         serde_json::json!({
             "meta": {"symbol":"TEST", "dataGranularity":"1m", "regularMarketTime":60,

@@ -61,6 +61,7 @@ pub enum Live {
     Bar(Bar),
     /// A price and its market/provider timestamp from the same source message.
     Price(opentern_core::price_tick::PriceTick),
+    YahooMinute(Bar),
     /// Nothing arrived for a moment: a chance to handle requests.
     Idle,
 }
@@ -78,10 +79,11 @@ pub trait Provider: Send + Sync {
         &self,
         sym: &Symbol,
         tf: Timeframe,
-        sink: &mut dyn FnMut(Option<opentern_core::price_tick::PriceTick>) -> bool,
+        sink: &mut dyn FnMut(Option<crate::alert_prices::Sample>) -> bool,
     ) -> Result<()> {
         self.stream(sym, tf, &mut |item| match item {
-            Live::Price(t) => sink(Some(t)),
+            Live::Price(t) => sink(Some(crate::alert_prices::Sample::Tick(t))),
+            Live::YahooMinute(bar) => sink(Some(crate::alert_prices::Sample::YahooMinute(bar))),
             _ => sink(None),
         })
     }

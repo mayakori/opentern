@@ -1385,6 +1385,9 @@ msgstr "स्क्रिप्ट एडिटर में कम्प्ल
 msgid "Confirm inputs"
 msgstr "इनपुट की पुष्टि करें"
 
+msgid "Confirmed after 1m close"
+msgstr "1 मिनट की कैंडल बंद होने के बाद पुष्टि हुई"
+
 msgid "Connecting"
 msgstr "जुड़ रहा है"
 

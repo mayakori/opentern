@@ -192,14 +192,14 @@ pub fn run(dir: PathBuf, demo: bool) -> i32 {
         alerts.watcher.sync(active.iter(), &|r| hub.send(r));
         for (symbol, tf, batch) in alerts.watcher.price_batches() {
             for update in batch {
-                for (i, decision) in alerts.price_hits(&symbol, &tf, update, crate::alerts::now_ms(), |_| None) {
-                    let colors = crate::alert_text::background_colors(layout.as_ref(), &alerts.list[i].0);
+                for (hit, decision) in alerts.feed_hits(&symbol, &tf, update, crate::alerts::now_ms(), |_| None) {
+                    let colors = crate::alert_text::background_colors(layout.as_ref(), &alerts.list[hit.i].0);
                     alerts.fire(
                         &mut store,
-                        crate::alerts::Hit::price(i),
-                        decision.current.tick.price,
+                        hit,
+                        decision.map_or(f64::NAN, |d| d.current.tick.price),
                         colors,
-                        Some(decision),
+                        decision,
                     );
                     fired_away += 1;
                     let _ = store.set_value(FIRED_AWAY, &fired_away.to_string());

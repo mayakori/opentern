@@ -676,6 +676,7 @@ impl App {
                         level: None,
                         market_price: None,
                         price_decision: None,
+                        yahoo_minute: None,
                         crossing_ink: None,
                         generated: None,
                         body_prices: Vec::new(),

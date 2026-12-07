@@ -1557,6 +1557,9 @@ fn binance_alert_prices_are_timestamped_trades() {
             ticks,
         });
         let a = rx.recv_timeout(Duration::from_secs(40)).expect(id);
+        let opentern_data::alert_prices::FeedUpdate::Tick(a) = a else {
+            panic!("expected live trade")
+        };
         assert_eq!(a.tick.source, source);
         assert!(
             a.tick.fresh(jiff::Timestamp::now().as_millisecond()),

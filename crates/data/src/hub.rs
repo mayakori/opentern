@@ -41,7 +41,7 @@ pub enum Request {
         chart: u64,
         symbol: Symbol,
         tf: Timeframe,
-        ticks: Sender<crate::alert_prices::Update>,
+        ticks: Sender<crate::alert_prices::FeedUpdate>,
     },
     /// Load older history for a chart.
     More {
@@ -281,7 +281,7 @@ fn spawn_prices(
     symbol: Symbol,
     tf: Timeframe,
     demo: bool,
-    ticks: Sender<crate::alert_prices::Update>,
+    ticks: Sender<crate::alert_prices::FeedUpdate>,
     out: Out,
 ) -> Option<Sender<Cmd>> {
     use crossbeam_channel::{TryRecvError, TrySendError};
@@ -309,36 +309,55 @@ fn spawn_prices(
                 let mut received = false;
                 let mut closed = false;
                 let mut clock = None;
-                let _ = crate::alert_prices::stream(&symbol, tf, demo, provider.as_ref(), &mut |sample| {
+                let mut watched_since = crate::provider::now_ms();
+                let mut previous_sample = watched_since;
+                let _ = crate::alert_prices::observations(&symbol, tf, demo, provider.as_ref(), &mut |sample| {
                     if stopped() {
                         closed = true;
                         return false;
                     }
-                    let Some(tick) = sample else { return true };
+                    use crate::alert_prices::{FeedUpdate, Sample};
+                    let Some(sample) = sample else { return true };
                     let now = crate::provider::now_ms();
-                    if !tick.fresh(now) {
-                        return true;
+                    if now - previous_sample > 60_000 {
+                        watched_since = now;
                     }
+                    previous_sample = now;
+                    let (at, price) = match sample {
+                        Sample::Tick(t) if t.fresh(now) => (t.exchange_time_ms, t.price),
+                        Sample::YahooMinute(b)
+                            if !gap
+                                && b.time >= watched_since
+                                && b.time == now.div_euclid(60_000) * 60_000 - 60_000 =>
+                        {
+                            (b.time, b.open)
+                        }
+                        _ => return true,
+                    };
                     let picker = clock.get_or_insert_with(|| {
                         // Use the regular session opening phase for intraday stock intervals.
                         let market = opentern_core::calendar::Market::of(&symbol);
-                        let anchor = opentern_core::calendar::session_day(market, tick.exchange_time_ms)
+                        let anchor = opentern_core::calendar::session_day(market, at)
                             .and_then(|day| opentern_core::bartime::session_on(market, day))
                             .map(|(time, _)| Bar {
                                 time,
-                                open: tick.price,
-                                high: tick.price,
-                                low: tick.price,
-                                close: tick.price,
+                                open: price,
+                                high: price,
+                                low: price,
+                                close: price,
                                 volume: 0.0,
                             });
                         crate::builder::BarBuilder::new(tf, zone.clone(), anchor)
                     });
                     let wake = ticks.is_empty();
-                    let event = crate::alert_prices::Update {
-                        tick,
-                        stream,
-                        bar_time_ms: picker.bucket(tick.exchange_time_ms),
+                    let bucket = picker.bucket(at);
+                    let event = match sample {
+                        Sample::Tick(tick) => FeedUpdate::Tick(crate::alert_prices::Update {
+                            tick,
+                            stream,
+                            bar_time_ms: bucket,
+                        }),
+                        Sample::YahooMinute(bar) => FeedUpdate::YahooMinute { bar, stream, bucket },
                     };
                     match ticks.try_send(event) {
                         Ok(()) => {
@@ -352,6 +371,7 @@ fn spawn_prices(
                             if !gap {
                                 stream = NEXT.fetch_add(1, Ordering::Relaxed);
                                 gap = true;
+                                watched_since = now;
                             }
                         }
                         Err(TrySendError::Disconnected(_)) => {
@@ -393,7 +413,7 @@ fn manager(dir: PathBuf, demo: bool, rx: Receiver<Request>, out: Out) {
             .ok()
             .map(|_| tx)
     };
-    let mut price_sessions: HashMap<u64, (Symbol, Timeframe, Sender<crate::alert_prices::Update>)> = HashMap::new();
+    let mut price_sessions: HashMap<u64, (Symbol, Timeframe, Sender<crate::alert_prices::FeedUpdate>)> = HashMap::new();
     let mut quotes: Option<Sender<Cmd>> = None;
     let (search_tx, search_rx) = unbounded::<(u64, String)>();
     {

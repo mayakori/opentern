@@ -15,6 +15,22 @@ pub struct Update {
     pub bar_time_ms: i64,
 }
 
+/// A confirmed minute is evidence about an interval, never a live price.
+#[derive(Clone, Copy, Debug)]
+pub enum Sample {
+    Tick(PriceTick),
+    YahooMinute(opentern_core::Bar),
+}
+#[derive(Clone, Copy, Debug)]
+pub enum FeedUpdate {
+    Tick(Update),
+    YahooMinute {
+        bar: opentern_core::Bar,
+        stream: u64,
+        bucket: i64,
+    },
+}
+
 pub fn binance_trade(v: &Value, pair: &str, perp: bool) -> Option<PriceTick> {
     if v["e"] != "aggTrade" || v["s"].as_str() != Some(pair) {
         return None;
@@ -79,8 +95,24 @@ pub(crate) fn stream(
     provider: &dyn Provider,
     sink: &mut dyn FnMut(Option<PriceTick>) -> bool,
 ) -> Result<()> {
+    observations(sym, tf, demo, provider, &mut |s| {
+        sink(match s {
+            Some(Sample::Tick(t)) => Some(t),
+            _ => None,
+        })
+    })
+}
+
+pub(crate) fn observations(
+    sym: &Symbol,
+    tf: Timeframe,
+    demo: bool,
+    provider: &dyn Provider,
+    sink: &mut dyn FnMut(Option<Sample>) -> bool,
+) -> Result<()> {
     let pair = sym.ticker().trim_end_matches(".P");
     if !demo && !crate::expr::is_expr(&sym.id) && !crate::expr::is_custom(&sym.id) {
+        let sink = &mut |tick: Option<PriceTick>| sink(tick.map(Sample::Tick));
         match sym.exchange() {
             "BINANCE" => {
                 let perp = crate::binance::is_perp(sym);

@@ -71,6 +71,13 @@ Moved out of `AGENTS.md` (Nov 2026) to keep the briefing short. Keep it current:
   observation from a 1m chart response. Its price and provider second stay together
   before the chart folds it into a candle. Incomplete rows and minute-aligned bars
   are skipped. Freshness, ordering and reconnect rules still apply.
+- Yahoo US stock/ETF fixed-price Crossing alerts can also recover a missed
+  crossing from the immediately preceding full minute. Only a timestamp-aligned
+  provider OHLC row followed by a newer price is eligible. The alert and feed
+  must have been armed before that minute started. Duplicates, older/replayed bars,
+  drawn lines and close-only conditions are excluded. History records the Yahoo
+  minute separately from live price decisions; the notification includes the bar's
+  start time and a confirmation label.
 - **`watcher.rs`**: UI-free alert evaluation: a hub session per (symbol,
   tf) and the alert's study rebuilt from `Alert::study_spec` (built-in id
   or `pine:file`, inputs) via `pine_host::instance_for_file` (Pine with the

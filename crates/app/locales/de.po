@@ -1385,6 +1385,9 @@ msgstr "Vervollständigung im Skript-Editor"
 msgid "Confirm inputs"
 msgstr "Eingaben bestätigen"
 
+msgid "Confirmed after 1m close"
+msgstr "Nach Schluss der 1-Minuten-Kerze bestätigt"
+
 msgid "Connecting"
 msgstr "Verbinde"
 
