@@ -643,6 +643,8 @@ impl App {
                         message: message.into(),
                         level: None,
                         market_price: None,
+                        crossing_ink: None,
+                        body_prices: Vec::new(),
                     });
                 }
             } else if part == "note" {

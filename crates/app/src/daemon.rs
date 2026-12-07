@@ -162,6 +162,7 @@ pub fn run(dir: PathBuf, demo: bool) -> i32 {
         alerts.list.iter().filter(|(a, _)| a.active).count()
     ));
     let mut fired_away: u64 = store.value(FIRED_AWAY).and_then(|v| v.parse().ok()).unwrap_or(0);
+    let layout = crate::alert_text::background_layout(&store);
     let mut last_app_check = Instant::now();
     loop {
         let _ = wake_rx.recv_timeout(Duration::from_millis(250));
@@ -190,7 +191,8 @@ pub fn run(dir: PathBuf, demo: bool) -> i32 {
         for (i, msg) in fire {
             if !alerts.list[i].0.active { continue; }
             let price = alerts.watcher.price(&alerts.list[i].0.symbol).unwrap_or(f64::NAN);
-            alerts.fire(&mut store, i, price, msg);
+            let colors = crate::alert_text::background_colors(layout.as_ref(), &alerts.list[i].0);
+            alerts.fire(&mut store, i, price, msg, colors);
             fired_away += 1;
             let _ = store.set_value(FIRED_AWAY, &fired_away.to_string());
         }

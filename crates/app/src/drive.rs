@@ -3613,6 +3613,8 @@ mod formula_tests {
             message: "Check the volume".into(),
             level: None,
             market_price: None,
+            crossing_ink: None,
+            body_prices: Vec::new(),
         });
         let texts = d.texts();
         assert!(texts.iter().any(|s| s == "BTC breakout"));

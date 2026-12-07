@@ -6,6 +6,9 @@
 //! password live in the OS keychain; the rest in settings.
 
 use crate::app::App;
+use crate::alert_text::{self, CrossingInk, PriceInk, text_job};
+use opentern_series::Rgba;
+use std::ops::Range;
 use crate::chart::draw::Tool;
 use crate::i18n::{msg, nt, tr, trc, trf, trm};
 use crate::theme::{self, Theme};
@@ -115,20 +118,47 @@ pub struct Fired {
     pub level: Option<f64>,
     #[serde(default)]
     pub market_price: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) crossing_ink: Option<CrossingInk>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) body_prices: Vec<Range<usize>>,
 }
 
 impl Fired {
-    fn display_message(&self) -> String {
-        let mut parts = Vec::new();
-        if let Some(level) = self.level {
-            parts.push(format!("{} {}", tr("Alert level"), num(level)));
+    fn display(&self, single_line: bool) -> (String, Option<PriceInk>) {
+        let mut text = String::new();
+        let mut ranges = Vec::new();
+        for (label, number) in [("Alert level", self.level), ("Market price", self.market_price)] {
+            if let Some(n) = number {
+                if text.is_empty() { text.push_str(self.symbol.rsplit(':').next().unwrap_or(&self.symbol)); }
+                text.push_str(" · ");
+                text.push_str(tr(label));
+                text.push(' ');
+                let start = text.len();
+                text.push_str(&num(n));
+                ranges.push(start..text.len());
+            }
         }
-        if let Some(price) = self.market_price {
-            parts.push(format!("{} {}", tr("Market price"), num(price)));
-        }
+        if !text.is_empty() { text.push_str(if single_line { " · " } else { "\n" }); }
         let message = shown(&self.symbol, &self.message);
-        if parts.is_empty() { return message; }
-        format!("{} · {}\n{}", self.symbol.rsplit(':').next().unwrap_or(&self.symbol), parts.join(" · "), message)
+        let push_plain = |out: &mut String, s: &str| {
+            if single_line { out.push_str(&s.replace('\n', " · ")); } else { out.push_str(s); }
+        };
+        let mut last = 0;
+        for original in &self.body_prices {
+            let Some(price) = self.message.get(original.clone()).filter(|s| !s.is_empty()) else { continue };
+            let range = if message == self.message { original.clone() }
+                else if original.end == self.message.len() && message.ends_with(price) { message.len()-price.len()..message.len() }
+                else { continue };
+            if range.start < last { continue; }
+            push_plain(&mut text, &message[last..range.start]);
+            let start = text.len();
+            text.push_str(price);
+            ranges.push(start..text.len());
+            last = range.end;
+        }
+        push_plain(&mut text, &message[last..]);
+        (text, self.crossing_ink.map(|ink| PriceInk { color: ink.color(), ranges }))
     }
 }
 
@@ -137,6 +167,8 @@ pub struct Delivery {
     pub title: String,
     pub body: String,
     pub desktop_body: String,
+    #[cfg(windows)]
+    pub price_image: Option<(std::path::PathBuf, crate::toast_prices::PriceBadge)>,
     pub notify: bool,
     pub sound: bool,
     #[cfg(windows)]
@@ -185,7 +217,7 @@ fn deliverer() -> Option<(Sender<Delivery>, std::thread::JoinHandle<()>)> {
 fn deliver(d: &Delivery) {
     if d.notify {
         #[cfg(windows)]
-        let result = crate::windows_toast::show(&d.title, &d.desktop_body, d.sound && !d.price_alert);
+        let result = crate::windows_toast::show(&d.title, &d.desktop_body, d.sound && !d.price_alert, d.price_image.as_ref());
         #[cfg(not(windows))]
         let result = {
             let mut n = notify_rust::Notification::new();
@@ -470,14 +502,16 @@ impl Alerts {
 
     /// Fires alert `i`: counts it, logs it, and sends it where it asks.
     /// `price` fills `{{close}}`; a script's own message wins.
-    pub fn fire(&mut self, store: &mut opentern_core::Store, i: usize, price: f64, script_message: String) -> Fired {
+    pub fn fire(&mut self, store: &mut opentern_core::Store, i: usize, price: f64, script_message: String, colors: [Rgba; 2]) -> Fired {
         let now = now_ms();
-        let a = &mut self.list[i].0;
+        let (a, watch) = &mut self.list[i];
+        let sample = watch.firing_sample(a.freq);
+        let crossing_ink = CrossingInk::at_fire(a, sample, colors);
         a.fired += 1;
         a.last_fired = Some(now);
         a.triggered_level = match a.condition {
             Condition::Price { value, .. } => Some(value),
-            Condition::Line { .. } => self.fed.get(&a.id).map(|(_, level, _)| *level),
+            Condition::Line { .. } => sample.map(|(_, level)| level),
             _ => None,
         }.filter(|v| v.is_finite());
         if a.freq == Freq::Once || a.pause_after_fire {
@@ -489,12 +523,32 @@ impl Alerts {
         let time = jiff::Timestamp::from_millisecond(now)
             .map(|t| t.to_string())
             .unwrap_or_default();
+        let mut body_prices = Vec::new();
         let message = if !script_message.is_empty() {
             script_message
         } else if a.message.trim().is_empty() {
-            format!("{} — {}", ticker, a.condition.summary())
+            let text = format!("{} — {}", ticker, a.condition.summary());
+            if crossing_ink.is_some() && matches!(a.condition, Condition::Price { .. })
+                && let Some((_, number)) = text.rsplit_once(' ')
+            {
+                body_prices.push(text.len()-number.len()..text.len());
+            }
+            text
         } else {
-            opentern_engine::alerts::fill_message(&a.message, &ticker, &exchange, &a.tf, price, &time)
+            let fill = |s: &str| opentern_engine::alerts::fill_message(s, &ticker, &exchange, &a.tf, price, &time);
+            if crossing_ink.is_some() && a.message.contains("{{close}}") {
+                let number = fill("{{close}}");
+                let mut text = String::new();
+                for (i, part) in a.message.split("{{close}}").enumerate() {
+                    if i > 0 {
+                        let start = text.len();
+                        text.push_str(&number);
+                        if price.is_finite() { body_prices.push(start..text.len()); }
+                    }
+                    text.push_str(&fill(part));
+                }
+                text
+            } else { fill(&a.message) }
         };
         // Kept in English, sent in the interface's language.
         let body = if message == format!("{ticker} — {}", a.condition.summary()) {
@@ -515,6 +569,8 @@ impl Alerts {
             message: message.clone(),
             level: a.triggered_level,
             market_price: price.is_finite().then_some(price),
+            crossing_ink,
+            body_prices,
         };
         if let Ok(j) = serde_json::to_string(&f)
             && let Err(e) = store.log_alert(a.id, now, &j)
@@ -533,7 +589,10 @@ impl Alerts {
             let email = a.email.then(|| email_to(store)).flatten();
             let _ = tx.send(Delivery {
                 title: format!("Opentern: {name}"),
-                desktop_body: f.display_message(),
+                desktop_body: f.display(false).0,
+                #[cfg(windows)]
+                price_image: crossing_ink.map(|ink| (store.dir().join("cache/alert-price-cards"),
+                    crate::toast_prices::PriceBadge { color: ink.color(), level: f.level, market: f.market_price })),
                 body,
                 notify: a.notify,
                 sound: a.sound,
@@ -593,7 +652,7 @@ fn condition_on(ticker: &str, c: &Condition) -> String {
     }
 }
 
-fn num(v: f64) -> String {
+pub(crate) fn num(v: f64) -> String {
     let s = format!("{v:.8}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
@@ -934,8 +993,13 @@ impl App {
             .last_price(&symbol)
             .or_else(|| self.alerts.watcher.price(&symbol))
             .unwrap_or(f64::NAN);
-        let f = self.alerts.fire(&mut self.store, i, price, script_message);
-        self.notify_firing(&f.name, &f.display_message());
+        let live = std::iter::once(&self.chart).chain(self.slots.iter().flatten().map(|s| &s.chart))
+            .map(|c| (c.symbol.id.as_str(), c.tf, &c.style));
+        let saved = self.ws.list.iter().filter_map(|ws| ws.saved.as_ref()).flat_map(alert_text::saved_charts);
+        let colors = alert_text::palette(&self.alerts.list[i].0, live.chain(saved));
+        let f = self.alerts.fire(&mut self.store, i, price, script_message, colors);
+        let (body, ink) = f.display(false);
+        self.notify_firing(&f.name, &body, ink);
         self.egui_ctx.request_repaint();
     }
 
@@ -952,7 +1016,7 @@ impl App {
         } else {
             msg!("{n} alerts fired while Opentern was closed")
         };
-        self.notify_firing(&title, "");
+        self.notify_firing(&title, "", None);
     }
 
     /// The window is closing: alerts carry on in the background process
@@ -1177,12 +1241,16 @@ impl App {
                     let name = crate::format::elide_to(p, &f.name, &font, r.width() - tw - 30.0);
                     p.text(pos2(r.left() + 10.0, y1), Align2::LEFT_CENTER, name, font, t.text);
                     let font = theme::regular(12.5);
-                    let message = f.display_message().replace('\n', " · ");
-                    let what = crate::format::elide_to(p, &message, &font, r.width() - 20.0);
-                    p.text(pos2(r.left() + 10.0, y2), Align2::LEFT_CENTER, &what, font, t.text2);
-                    // Cut short: the whole message on hover.
-                    if what != message {
-                        resp.on_hover_text(message);
+                    let (message, ink) = f.display(true);
+                    let mut job = text_job(&message, ink.as_ref(), font.clone(), t.text2);
+                    job.wrap.max_width = (r.width() - 20.0).max(1.0);
+                    job.wrap.max_rows = 1;
+                    job.wrap.break_anywhere = true;
+                    let line = p.layout_job(job);
+                    let clipped = line.elided;
+                    p.galley(pos2(r.left() + 10.0, y2 - line.size().y * 0.5), line, t.text2);
+                    if clipped {
+                        resp.on_hover_ui(|ui| { ui.label(text_job(&message, ink.as_ref(), font, t.text2)); });
                     }
                 }
             });

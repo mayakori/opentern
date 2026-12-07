@@ -3,6 +3,7 @@
 //! the Notifications widget; each pops up as a card for a few seconds.
 
 use crate::app::App;
+use crate::alert_text::{PriceInk, text_job};
 use crate::i18n::{tr, trm};
 use crate::icons::ph;
 use crate::theme::{self, Theme};
@@ -18,6 +19,7 @@ pub struct Note {
     pub icon: &'static str,
     pub title: String,
     pub body: String,
+    price_ink: Option<PriceInk>,
     /// A file or folder the note is about (opened on click).
     target: Option<NoteTarget>,
     /// Something wrong right now (the proxy isn't answering): tinted red,
@@ -40,6 +42,7 @@ impl App {
             icon,
             title: title.into(),
             body: body.into(),
+            price_ink: None,
             target: path.map(NoteTarget::Path),
             alert: None,
         };
@@ -55,6 +58,7 @@ impl App {
             icon,
             title: title.into(),
             body: body.into(),
+            price_ink: None,
             target: None,
             alert: Some(key),
         };
@@ -71,10 +75,10 @@ impl App {
         }
     }
 
-    pub(crate) fn notify_firing(&mut self, title: &str, body: &str) {
+    pub(crate) fn notify_firing(&mut self, title: &str, body: &str, price_ink: Option<PriceInk>) {
         self.push_note(Note {
             time: jiff::Timestamp::now().as_millisecond(), icon: ph::ALARM, title: title.into(),
-            body: body.into(), target: Some(NoteTarget::AlertHistory), alert: None,
+            body: body.into(), price_ink, target: Some(NoteTarget::AlertHistory), alert: None,
         });
     }
 
@@ -198,12 +202,9 @@ impl App {
                     // body under the title, aligned with it.
                     let text_x = 44.0;
                     let body = (!n.body.is_empty()).then(|| {
-                        ui.painter().layout(
-                            n.body.clone(),
-                            theme::regular(12.0),
-                            t.text2,
-                            (w - text_x - 10.0).max(60.0),
-                        )
+                        let mut job = text_job(&n.body, n.price_ink.as_ref(), theme::regular(12.0), t.text2);
+                        job.wrap.max_width = (w - text_x - 10.0).max(60.0);
+                        ui.painter().layout_job(job)
                     });
                     let h = 16.0 + 18.0 + body.as_ref().map(|g| g.size().y + 2.0).unwrap_or(0.0) + 12.0;
                     let (r, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
@@ -299,14 +300,8 @@ fn card(ui: &mut Ui, t: &Theme, n: &Note, _newest: bool) -> Option<bool> {
                     .wrap(),
                 );
                 if !n.body.is_empty() {
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(trm(&n.body))
-                                .font(theme::regular(12.5))
-                                .color(t.text2),
-                        )
-                        .wrap(),
-                    );
+                    let body = if n.price_ink.is_some() { std::borrow::Cow::Borrowed(n.body.as_str()) } else { trm(&n.body) };
+                    ui.add(egui::Label::new(text_job(&body, n.price_ink.as_ref(), theme::regular(12.5), t.text2)).wrap());
                 }
             });
         });

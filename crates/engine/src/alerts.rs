@@ -260,6 +260,12 @@ pub struct Watch {
 }
 
 impl Watch {
+    /// The actual pair used by the successful check, including the finished bar
+    /// when the next bar has already opened on the opposite side of the level.
+    pub fn firing_sample(&self, freq: Freq) -> Option<(f64, f64)> {
+        if freq == Freq::OncePerBarClose { self.prev_close } else { self.prev }
+    }
+
     /// Feeds the current (value, level) at time `now`, in bar `bucket`
     /// (the open time of the alert's interval bar). Returns whether the
     /// alert fires. Turning a fired `Once` alert off is the caller's job.

@@ -19,6 +19,9 @@ macro_rules! shortcut {
 
 use crate::i18n::tr;
 mod alerts;
+mod alert_text;
+#[cfg(windows)]
+mod toast_prices;
 mod analysis;
 mod app;
 mod chart;
