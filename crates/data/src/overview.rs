@@ -665,6 +665,16 @@ pub(crate) struct Spark {
 }
 
 impl Spark {
+    pub(crate) fn us_watchlist_snapshot(&self) -> crate::yahoo::UsWatchQuote {
+        crate::yahoo::UsWatchQuote::from_daily(
+            self.price,
+            self.times
+                .iter()
+                .zip(&self.closes)
+                .filter_map(|(&seconds, &close)| Some((crate::provider::secs_ms(seconds)?, close))),
+        )
+    }
+
     /// The watchlist's quote, (last, previous close), as `Yahoo::quote`
     /// gives it: the regular session's price against the session before.
     /// Indian stocks take Yahoo's own day change (see above).
@@ -1758,6 +1768,61 @@ mod tests {
         assert!(m.change[3].is_nan());
         assert!((m.change[4] - 10.0).abs() < 1e-9);
         assert!((m.change(Period::Ytd) - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn us_watchlist_uses_friday_close_from_monday_premarket() {
+        let timestamp = |s: &str| s.parse::<jiff::Timestamp>().unwrap().as_millisecond();
+        let response = serde_json::json!({"SOXL":{
+            "timestamp":[timestamp("2026-12-03T14:30:00Z")/1000,timestamp("2026-12-04T14:30:00Z")/1000],
+            "close":[47.62,38.20],"fulldayPrice":35.39}});
+        let s = parse_spark(&response);
+        let q = s["SOXL"].us_watchlist_snapshot();
+        for (when, expected) in [
+            ("2026-12-04T23:00:00Z", 47.62), // Friday after hours
+            ("2026-12-05T02:00:00Z", 47.62), // Friday night
+            ("2026-12-06T16:00:00Z", 47.62), // Sunday
+            ("2026-12-07T08:59:59Z", 47.62), // 03:59:59 New York
+            ("2026-12-07T09:00:00Z", 38.20), // premarket begins
+            ("2026-12-07T14:30:00Z", 38.20), // regular open before a new daily bar arrives
+        ] {
+            assert_eq!(
+                q.reference(when.parse::<jiff::Timestamp>().unwrap().as_millisecond()),
+                Some(expected),
+                "{when}"
+            );
+        }
+        assert_eq!(q.last, 35.39);
+        assert!(
+            (100.0 * (q.last / q.reference(timestamp("2026-12-07T09:00:00Z")).unwrap() - 1.0) + 7.356).abs() < 0.001
+        );
+    }
+
+    #[test]
+    fn us_watchlist_skips_holidays_and_handles_dst_and_missing_bars() {
+        let ts = |s: &str| s.parse::<jiff::Timestamp>().unwrap().as_second();
+        let build = |bars: Vec<i64>, closes: Vec<Option<f64>>| {
+            let v = serde_json::json!({"X":{"timestamp":bars,"close":closes,"fulldayPrice":102.0}});
+            parse_spark(&v)["X"].us_watchlist_snapshot()
+        };
+        let nov25 = ts("2026-11-25T14:30:00Z");
+        let nov27 = ts("2026-11-27T14:30:00Z");
+        let q = build(vec![nov25, nov27], vec![Some(100.0), Some(101.0)]);
+        assert_eq!(q.reference(ts("2026-11-27T19:00:00Z") * 1000), Some(100.0)); // after the early close
+        assert_eq!(q.reference(ts("2026-11-30T09:00:00Z") * 1000), Some(101.0));
+        let missing = build(vec![nov25, nov27], vec![Some(100.0), None]);
+        assert_eq!(missing.reference(ts("2026-11-30T09:00:00Z") * 1000), None);
+        let march = build(
+            vec![
+                ts("2026-03-05T14:30:00Z"),
+                ts("2026-03-06T14:30:00Z"),
+                ts("2026-03-09T13:30:00Z"),
+            ],
+            vec![Some(90.0), Some(91.0), Some(92.0)],
+        );
+        assert_eq!(march.reference(ts("2026-03-09T07:59:59Z") * 1000), Some(90.0));
+        assert_eq!(march.reference(ts("2026-03-09T08:00:00Z") * 1000), Some(91.0)); // EDT
+        assert_eq!(march.reference(ts("2026-03-09T21:00:00Z") * 1000), Some(91.0)); // today's bar present
     }
 
     #[test]

@@ -56,6 +56,7 @@ pub struct App {
     pub replaced_told: std::collections::HashSet<String>,
     /// US stocks' pre-market or after-hours prices, per symbol id.
     pub extended: HashMap<String, opentern_data::yahoo::Ext>,
+    pub(crate) us_watch_quotes: HashMap<String, opentern_data::yahoo::UsWatchQuote>,
     /// The symbols last sent in `Request::Quotes`.
     pub quoted: Vec<String>,
     /// US stocks charted lately (newest last, at most `RECENT_EXT`): kept
@@ -329,6 +330,7 @@ impl App {
             quote_at: HashMap::new(),
             replaced_told: Default::default(),
             extended: HashMap::new(),
+            us_watch_quotes: HashMap::new(),
             quoted: Vec::new(),
             ext_recent: Vec::new(),
             quotes_due: false,
@@ -2488,6 +2490,9 @@ impl App {
                         Some(e) => self.extended.insert(id, e),
                         None => self.extended.remove(&id),
                     };
+                }
+                Event::UsWatchQuote { id, quote } => {
+                    self.us_watch_quotes.insert(id, quote);
                 }
                 Event::Quote { id, last, prev } => self.on_watchlist_quote(id, last, prev),
                 Event::Replaced { from, to } => self.pair_replaced(from, to),

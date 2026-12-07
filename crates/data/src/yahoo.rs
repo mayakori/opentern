@@ -382,6 +382,78 @@ fn quote_from(bars: &[Bar], meta: &serde_json::Value, indian: bool) -> Result<(f
     }
 }
 
+/// The US trading date begins at 04:00 New York time on an exchange trading day.
+pub struct UsWatchSession {
+    pub start_ms: i64,
+    pub previous_day: i64,
+    pub regular: bool,
+}
+
+impl UsWatchSession {
+    pub fn at(now: i64) -> Option<Self> {
+        use opentern_core::calendar::{Market, session_times};
+        let tz = Market::Us.tz();
+        let local = jiff::Timestamp::from_millisecond(now).ok()?.to_zoned(tz.clone());
+        let trading_on_or_before = |mut day: jiff::civil::Date| {
+            for _ in 0..16 {
+                if session_times(Market::Us, day).is_some() {
+                    return Some(day);
+                }
+                day = day.yesterday().ok()?;
+            }
+            None
+        };
+        let date = if local.hour() < 4 {
+            local.date().yesterday().ok()?
+        } else {
+            local.date()
+        };
+        let active = trading_on_or_before(date)?;
+        let prior = trading_on_or_before(active.yesterday().ok()?)?;
+        let (open, close) = session_times(Market::Us, active)?;
+        Some(Self {
+            start_ms: active.at(4, 0, 0, 0).to_zoned(tz).ok()?.timestamp().as_millisecond(),
+            previous_day: prior
+                .to_zoned(jiff::tz::TimeZone::UTC)
+                .ok()?
+                .timestamp()
+                .as_millisecond(),
+            regular: (open..close).contains(&now),
+        })
+    }
+}
+
+/// Last available price and dated US regular closes for the watchlist. Keeping dates
+/// lets an already-visible row roll over even before the next batch arrives.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UsWatchQuote {
+    pub last: f64,
+    closes: Vec<(i64, f64)>,
+}
+
+impl UsWatchQuote {
+    pub fn from_daily(last: f64, bars: impl DoubleEndedIterator<Item = (i64, f64)>) -> Self {
+        const DAY: i64 = 86_400_000;
+        // US daily bars are dated either at their regular open or at UTC midnight.
+        let closes = bars
+            .rev()
+            .take(8)
+            .filter(|(t, c)| *t > 0 && c.is_finite() && *c > 0.0)
+            .map(|(t, c)| (t.div_euclid(DAY) * DAY, c))
+            .collect();
+        Self { last, closes }
+    }
+
+    pub fn close_on(&self, day: i64) -> Option<f64> {
+        self.closes.iter().find(|(d, _)| *d == day).map(|(_, close)| *close)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn reference(&self, now: i64) -> Option<f64> {
+        self.close_on(UsWatchSession::at(now)?.previous_day)
+    }
+}
+
 /// A US stock's pre-market or after-hours price, shown beside the regular
 /// one as TradingView does. It never moves the regular session's bars or
 /// day change. From spark's `fulldayPrice`, which follows extended-hours
@@ -779,9 +851,21 @@ impl Yahoo {
 
     /// Last price and previous close.
     pub fn quote(&self, sym: &Symbol) -> Result<(f64, f64)> {
+        self.quote_with_daily(sym).map(|(quote, _)| quote)
+    }
+
+    pub(crate) fn quote_with_daily(&self, sym: &Symbol) -> Result<((f64, f64), Option<UsWatchQuote>)> {
         let day = Timeframe::parse("1D").ok_or_else(|| Error::Bad("No daily interval".into()))?;
         let ChartReply { bars, meta, .. } = self.chart(sym, day, "5d")?;
-        quote_from(&bars, &meta, indian(sym))
+        let quote = quote_from(&bars, &meta, indian(sym))?;
+        let row = opentern_core::calendar::has_extended_hours(sym).then(|| {
+            let last = meta["fulldayPrice"]
+                .as_f64()
+                .filter(|p| p.is_finite() && *p > 0.0)
+                .unwrap_or(quote.0);
+            UsWatchQuote::from_daily(last, bars.iter().map(|b| (b.time, b.close)))
+        });
+        Ok((quote, row))
     }
 }
 

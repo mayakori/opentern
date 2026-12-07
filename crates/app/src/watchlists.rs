@@ -504,9 +504,61 @@ impl App {
         self.save_watchlists();
     }
 
+    /// Build the same price/reference pairs for the visible columns and their sort.
+    fn watchlist_prices(&self, now: i64, symbols: &[Symbol]) -> std::collections::HashMap<String, (f64, f64)> {
+        use opentern_core::calendar::has_extended_hours;
+        let session = (!self.demo && symbols.iter().any(has_extended_hours))
+            .then(|| opentern_data::yahoo::UsWatchSession::at(now))
+            .flatten();
+        let mut rows = std::collections::HashMap::with_capacity(symbols.len());
+        for symbol in symbols {
+            let ordinary = self.quotes.get(&symbol.id).copied();
+            let pair = if !self.demo && has_extended_hours(symbol) {
+                match self
+                    .us_watch_quotes
+                    .get(&symbol.id)
+                    .filter(|q| q.last.is_finite() && q.last > 0.0)
+                {
+                    Some(q) => Some((
+                        q.last,
+                        session.as_ref().and_then(|s| q.close_on(s.previous_day)).unwrap_or(0.0),
+                    )),
+                    // A last price can arrive before dated daily bars. Wait for the reference.
+                    None => ordinary.map(|(price, _)| (price, 0.0)),
+                }
+            } else {
+                ordinary
+            };
+            if let Some(pair) = pair {
+                rows.insert(symbol.id.clone(), pair);
+            }
+        }
+        let Some(session) = session else {
+            return rows;
+        };
+        // A current intraday chart supplies more frequent prices. A regular-hours-only chart
+        // still shows its last regular close before the open; leave its extended quote intact.
+        let slots = self.slots.iter().flatten().map(|slot| &slot.chart);
+        for chart in slots.chain(std::iter::once(&self.chart)) {
+            if chart.status == opentern_data::Status::Live
+                && chart.tf.is_intraday()
+                && (session.regular || chart.shows_ext())
+                && self.us_watch_quotes.contains_key(&chart.symbol.id)
+                && let Some(b) = chart.last_traded_bar()
+                && b.time >= session.start_ms
+                && b.time <= now
+                && let Some(row) = rows.get_mut(&chart.symbol.id)
+            {
+                row.0 = b.close;
+            }
+        }
+        rows
+    }
+
     /// Sorts each section on its own (a second click on a column reverses).
     fn sort_watchlist(&mut self, by: SortBy) {
-        let quotes = self.quotes.clone();
+        let list = self.shown_list();
+        let quotes = self.watchlist_prices(jiff::Timestamp::now().as_millisecond(), &list.symbols());
         let chg = |s: &Symbol| {
             quotes
                 .get(&s.id)
@@ -515,7 +567,7 @@ impl App {
                 .unwrap_or(f64::NEG_INFINITY)
         };
         let last = |s: &Symbol| quotes.get(&s.id).map(|q| q.0).unwrap_or(f64::NEG_INFINITY);
-        let mut shown = self.shown_list().items;
+        let mut shown = list.items;
         let items = match self.flag_view {
             Some(_) => &mut shown,
             None => &mut self.watchlists[self.active_list].items,
@@ -933,7 +985,8 @@ impl App {
             ui.ctx().request_repaint_after(std::time::Duration::from_secs(30));
         }
         // Prices first, so the columns can be sized to what they hold.
-        let quotes = self.quotes.clone();
+        let symbols = list.symbols();
+        let quotes = self.watchlist_prices(now_ms, &symbols);
         let price = |s: &Symbol| match quotes.get(&s.id) {
             // A rate's day change in basis points, as rates are quoted.
             Some((last, prev)) if opentern_core::daily_only(&s.id) => {
@@ -958,6 +1011,9 @@ impl App {
                     if pct >= 0.0 { t.pos } else { t.neg },
                 )
             }
+            Some((last, _)) if last.is_finite() && *last > 0.0 => {
+                (crate::format::price(*last, s.precision_at(*last)), "—".into(), t.text3)
+            }
             _ => ("—".into(), "—".into(), t.text3),
         };
         let width_of = |text: &str, ui: &Ui| {
@@ -966,7 +1022,6 @@ impl App {
                 .size()
                 .x
         };
-        let symbols = list.symbols();
         let chg_w = symbols
             .iter()
             .map(|s| width_of(&price(s).1, ui))
@@ -1641,6 +1696,64 @@ mod flag_tests {
     /// A row's flag sets the colour used last, a colour's list shows only
     /// its symbols (adding to it flags, sorting sorts it), and its last
     /// flag taken off goes back to the watchlist. Saved as it changes.
+    #[test]
+    fn watchlist_display_uses_the_session_close_for_charted_and_uncharted_stocks() {
+        use opentern_core::{Bar, Timeframe};
+        use opentern_data::{Event, Status, yahoo::UsWatchQuote};
+        let mut d = crate::drive::Driver::new("watchlist-us-session");
+        d.app.demo = false;
+        let now = "2026-12-07T09:31:19Z"
+            .parse::<jiff::Timestamp>()
+            .unwrap()
+            .as_millisecond();
+        let id = "AMEX:SOXL";
+        d.app.chart.tf = Timeframe::parse("1m").unwrap();
+        d.app.open_symbol(Symbol::bare(id));
+        let chart = d.app.chart.id;
+        let bar = Bar {
+            time: now - 1000,
+            open: 36.8,
+            high: 36.9,
+            low: 36.7,
+            close: 36.871,
+            volume: 0.0,
+        };
+        d.app.chart.apply(Event::Bars {
+            chart,
+            bars: vec![bar],
+            complete: false,
+        });
+        d.app.chart.apply(Event::Status {
+            chart,
+            status: Status::Live,
+        });
+        d.app.chart.ext = true;
+        let daily = [(1_796_256_000_000, 47.62), (1_796_342_400_000, 38.2)];
+        for ticker in [id, "AMEX:OTHER"] {
+            d.app.quotes.insert(ticker.into(), (38.2, 47.62));
+            d.app
+                .us_watch_quotes
+                .insert(ticker.into(), UsWatchQuote::from_daily(36.72, daily.into_iter()));
+        }
+        let symbols = [
+            Symbol::bare(id),
+            Symbol::bare("AMEX:OTHER"),
+            Symbol::bare("NYSE:PENDING"),
+        ];
+        d.app.quotes.insert("NYSE:PENDING".into(), (36.72, 47.62));
+        let rows = d.app.watchlist_prices(now, &symbols);
+        assert_eq!(rows["NYSE:PENDING"], (36.72, 0.0));
+        assert_eq!(rows[id], (36.871, 38.2));
+        assert_eq!(rows["AMEX:OTHER"], (36.72, 38.2));
+        d.app.chart.ext = false;
+        assert_eq!(d.app.watchlist_prices(now, &symbols)[id], (36.72, 38.2));
+        assert_eq!(
+            d.app.quotes[id],
+            (38.2, 47.62),
+            "regular-session quotes for other views stay independent"
+        );
+    }
+
     #[test]
     fn flags_mark_symbols_and_make_lists() {
         let mut d = Driver::new("watch-flags");

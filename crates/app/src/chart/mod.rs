@@ -1534,8 +1534,12 @@ impl Chart {
         (price / tick).round() * tick
     }
 
+    pub(crate) fn last_traded_bar(&self) -> Option<&Bar> {
+        if self.replaying() { None } else { self.raw.last() }
+    }
+
     pub fn last_price(&self) -> Option<f64> {
-        (!self.replaying()).then(|| self.raw.last().map(|b| b.close)).flatten()
+        self.last_traded_bar().map(|bar| bar.close)
     }
 
     /// How long a live chart's prices have gone without moving while its

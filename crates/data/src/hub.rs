@@ -138,6 +138,11 @@ pub enum Event {
         last: f64,
         prev: f64,
     },
+    /// A US watchlist row uses the prior trading session's regular close.
+    UsWatchQuote {
+        id: String,
+        quote: crate::yahoo::UsWatchQuote,
+    },
     /// A perpetual's funding rate (a fraction per period, e.g. 0.0001 =
     /// 0.01%) and when it's next paid (ms).
     Funding {
@@ -1061,15 +1066,21 @@ impl Drop for PairStreams {
 /// Last price and previous close from the source's daily bars (for
 /// sources without a quote API).
 fn daily_quote(sym: &Symbol) -> Option<(f64, f64)> {
+    daily_quote_with_history(sym).map(|(pair, _)| pair)
+}
+
+fn daily_quote_with_history(sym: &Symbol) -> Option<((f64, f64), Option<crate::yahoo::UsWatchQuote>)> {
     let p = provider_for(sym, false);
-    let bars = p.latest(sym, Timeframe::parse("1D")?, 2).ok()?;
+    let us = opentern_core::calendar::has_extended_hours(sym);
+    let bars = p.latest(sym, Timeframe::parse("1D")?, if us { 5 } else { 2 }).ok()?;
     let last = bars.last()?;
     let prev = if bars.len() >= 2 {
         bars[bars.len() - 2].close
     } else {
         last.open
     };
-    Some((last.close, prev))
+    let row = us.then(|| crate::yahoo::UsWatchQuote::from_daily(last.close, bars.iter().map(|b| (b.time, b.close))));
+    Some(((last.close, prev), row))
 }
 
 /// Prices for symbol search's rows, by the cheapest route per source:
@@ -1684,6 +1695,12 @@ impl YahooQuotes {
             }
             self.seen.insert(t.clone(), *at);
             self.tried.insert(s.id.clone(), now - at.elapsed().as_millis() as i64);
+            if opentern_core::calendar::has_extended_hours(s) {
+                q.borrow().out.send(Event::UsWatchQuote {
+                    id: s.id.clone(),
+                    quote: sp.us_watchlist_snapshot(),
+                });
+            }
             if let Some((last, prev)) = sp.quote(matches!(s.exchange(), "NSE" | "BSE")) {
                 q.borrow_mut().set(s.id.clone(), last, prev);
                 sent.push(s.id.clone());
@@ -1718,10 +1735,26 @@ impl YahooQuotes {
             self.tried.insert(s.id.clone(), now);
             let spark = sparks.get(t);
             let quote = match spark {
-                Some(sp) => sp.quote(matches!(s.exchange(), "NSE" | "BSE")),
+                Some(sp) => {
+                    if opentern_core::calendar::has_extended_hours(s) {
+                        q.borrow().out.send(Event::UsWatchQuote {
+                            id: s.id.clone(),
+                            quote: sp.us_watchlist_snapshot(),
+                        });
+                    }
+                    sp.quote(matches!(s.exchange(), "NSE" | "BSE"))
+                }
                 // Nothing came back at all: the network, not the ticker.
                 None if sparks.is_empty() && !batched.is_empty() => None,
-                None => yahoo.quote(s).ok(),
+                None => yahoo.quote_with_daily(s).ok().map(|(pair, row)| {
+                    if let Some(quote) = row {
+                        q.borrow().out.send(Event::UsWatchQuote {
+                            id: s.id.clone(),
+                            quote,
+                        });
+                    }
+                    pair
+                }),
             };
             if let Some((last, prev)) = quote {
                 q.borrow_mut().set(s.id.clone(), last, prev);
@@ -1835,7 +1868,13 @@ fn quote_worker(symbols: Vec<Symbol>, demo: bool, cmds: Receiver<Cmd>, out: Out)
                     continue;
                 }
                 keyed_tried.insert(s.id.clone(), now);
-                if let Some((last, prev)) = daily_quote(s) {
+                if let Some(((last, prev), row)) = daily_quote_with_history(s) {
+                    if let Some(quote) = row {
+                        q.borrow().out.send(Event::UsWatchQuote {
+                            id: s.id.clone(),
+                            quote,
+                        });
+                    }
                     q.borrow_mut().send(s.id.clone(), last, prev);
                 }
             }
