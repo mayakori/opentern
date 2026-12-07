@@ -16,6 +16,43 @@ use opentern_engine::alerts::{Alert, Condition, Freq, Watch};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
+/// An inverse operation tied to alert IDs, so unrelated alerts are left alone.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AlertChange {
+    Remove(i64),
+    Restore(Box<Alert>),
+    Edit { from: Box<Alert>, to: Box<Alert> },
+}
+
+impl AlertChange {
+    fn id(&self) -> i64 {
+        match self {
+            Self::Remove(id) => *id,
+            Self::Restore(alert) => alert.id,
+            Self::Edit { from, .. } => from.id,
+        }
+    }
+}
+
+/// Reverse only the settings touched by the command. A firing, expiry or
+/// independent edit on another chart may have happened in the meantime.
+fn revert_edit(current: &Alert, from: &Alert, to: &Alert) -> Alert {
+    let mut next = current.clone();
+    macro_rules! restore_fields {
+        ($($field:ident),+) => { $(
+            if from.$field != to.$field && current.$field == from.$field {
+                next.$field.clone_from(&to.$field);
+            }
+        )+ };
+    }
+    restore_fields!(name, symbol, tf, condition, freq, expires, message, notify,
+                    sound, webhook, telegram, email, sym, study_spec);
+    if current.fired == from.fired && current.last_fired == from.last_fired {
+        restore_fields!(active);
+    }
+    next
+}
+
 pub const TELEGRAM_TOKEN: &str = "telegram-bot-token";
 pub const TELEGRAM_CHAT: &str = "telegram_chat_id";
 /// Email: the SMTP password in the keychain; server, port, login and
@@ -261,29 +298,72 @@ impl Alerts {
     }
 
     /// Saves an alert (new ones get their id) and keeps it in the list.
-    pub fn save(&mut self, store: &mut opentern_core::Store, mut a: Alert) {
+    pub fn save(&mut self, store: &mut opentern_core::Store, mut a: Alert) -> Option<i64> {
         if a.created == 0 {
             a.created = now_ms();
         }
-        let json = match serde_json::to_string(&a) {
-            Ok(j) => j,
-            Err(e) => {
-                crate::diag::crumb(format!("couldn't save an alert: {e}"));
-                return;
-            }
-        };
-        match store.save_alert(a.id, &json) {
+        let result = serde_json::to_string(&a)
+            .map_err(opentern_core::Error::from)
+            .and_then(|json| store.save_alert(a.id, &json));
+        match result {
             Ok(id) => {
                 a.id = id;
-                match self.list.iter_mut().find(|(x, _)| x.id == id) {
-                    Some(slot) => *slot = (a, Watch::default()),
-                    None => self.list.push((a, Watch::default())),
-                }
-                self.fed.remove(&id);
-                self.seen.remove(&id);
+                self.remember(id, Some(a));
+                Some(id)
             }
-            Err(e) => crate::diag::crumb(format!("couldn't save an alert: {e}")),
+            Err(e) => {
+                crate::diag::crumb(format!("couldn't save an alert: {e}"));
+                None
+            }
         }
+    }
+
+    fn remember(&mut self, id: i64, alert: Option<Alert>) {
+        // Loaded in ascending id order; putting a deleted alert back keeps its place.
+        match (self.list.binary_search_by_key(&id, |(a, _)| a.id), alert) {
+            (Ok(i), Some(a)) => self.list[i] = (a, Watch::default()),
+            (Err(i), Some(a)) => self.list.insert(i, (a, Watch::default())),
+            (Ok(i), None) => { self.list.remove(i); }
+            (Err(_), None) => {}
+        }
+        self.fed.remove(&id);
+        self.seen.remove(&id);
+    }
+
+    /// Persist a single command atomically, then publish it and return its inverse.
+    fn apply_changes(
+        &mut self, store: &mut opentern_core::Store, changes: &[AlertChange],
+    ) -> opentern_core::Result<Vec<AlertChange>> {
+        use AlertChange::*;
+        let mut rows = Vec::new();
+        let mut updates = Vec::new();
+        let mut inverse = Vec::new();
+        for change in changes {
+            let id = change.id();
+            let current = self.list.binary_search_by_key(&id, |(a, _)| a.id)
+                .ok().map(|i| &self.list[i].0);
+            let (next, reverse) = match (change, current) {
+                (Remove(_), Some(a)) => (None, Restore(Box::new(a.clone()))),
+                (Restore(a), None) => (Some((**a).clone()), Remove(id)),
+                (Edit { from, to }, Some(a)) => {
+                    let next = revert_edit(a, from, to);
+                    if &next == a { continue; }
+                    let reverse = Edit { from: Box::new(next.clone()), to: Box::new(a.clone()) };
+                    (Some(next), reverse)
+                }
+                _ => continue,
+            };
+            rows.push((id, next.as_ref().map(serde_json::to_string).transpose()?));
+            updates.push((id, next));
+            inverse.push(reverse);
+        }
+        if !rows.is_empty() {
+            store.apply_alert_rows(&rows)?;
+            for (id, next) in updates {
+                self.remember(id, next);
+            }
+        }
+        Ok(inverse)
     }
 
     /// Feeds every active alert what it sees now (`probe`) and returns the
@@ -510,7 +590,16 @@ impl App {
     /// symbol's details and, for plot and script alerts, the study.
     pub(crate) fn save_alert(&mut self, mut a: Alert) {
         self.fill_alert_context(&mut a);
-        self.alerts.save(&mut self.store, a);
+        let before = self.alerts.list.iter().find(|(old, _)| old.id == a.id).map(|(old, _)| old.clone());
+        if before.as_ref() == Some(&a) { return; }
+        let after = before.as_ref().map(|_| Box::new(a.clone()));
+        if let Some(id) = self.alerts.save(&mut self.store, a) {
+            let inverse = match (before, after) {
+                (Some(old), Some(saved)) => AlertChange::Edit { from: saved, to: Box::new(old) },
+                _ => AlertChange::Remove(id),
+            };
+            self.chart.push_alert_undo(vec![inverse]);
+        }
     }
 
     /// Fills an alert's symbol details and study from the charts showing
@@ -586,60 +675,36 @@ impl App {
         self.chart.alerts_sig = sig;
     }
 
-    /// An alert line or tag dragged to `price`: the alert watches that
-    /// price now, and undo puts the old one back.
     pub(crate) fn move_alert(&mut self, id: i64, price: f64) {
-        if let Some(was) = self.set_alert_price(id, price)
-            && was != price
-        {
-            self.chart.push_alert_undo(id, was);
-        }
-    }
-
-    /// Sets a price alert's price; the price it had, or none when there's
-    /// no such price alert.
-    fn set_alert_price(&mut self, id: i64, price: f64) -> Option<f64> {
-        let (a, _) = self.alerts.list.iter().find(|(a, _)| a.id == id)?;
+        let Some((a, _)) = self.alerts.list.iter().find(|(a, _)| a.id == id) else { return };
         let mut a = a.clone();
-        let Condition::Price { value, .. } = &mut a.condition else {
-            return None;
-        };
-        let was = std::mem::replace(value, price);
-        if was != price {
+        if let Condition::Price { value, .. } = &mut a.condition && *value != price {
+            *value = price;
             self.save_alert(a);
         }
-        Some(was)
     }
 
-    /// Ctrl+Z (and the top bar's Undo): the chart's last step back, a
-    /// drawing change or an alert moved on the chart. An alert deleted since
-    /// is skipped, so a press always undoes something if it can.
     pub(crate) fn undo_step(&mut self) {
-        while let Some(step) = self.chart.undo() {
-            match step {
-                crate::chart::Undone::Drawings => return,
-                crate::chart::Undone::AlertPrice(id, price) => {
-                    if let Some(was) = self.set_alert_price(id, price) {
-                        self.chart.kept_alert(true, id, was);
-                        return;
-                    }
-                }
-            }
-        }
+        self.apply_history(true);
     }
 
-    /// Ctrl+Y (and the top bar's Redo), the same way.
     pub(crate) fn redo_step(&mut self) {
-        while let Some(step) = self.chart.redo() {
-            match step {
-                crate::chart::Undone::Drawings => return,
-                crate::chart::Undone::AlertPrice(id, price) => {
-                    if let Some(was) = self.set_alert_price(id, price) {
-                        self.chart.kept_alert(false, id, was);
-                        return;
-                    }
+        self.apply_history(false);
+    }
+
+    fn apply_history(&mut self, undo: bool) {
+        loop {
+            let step = if undo { self.chart.undo() } else { self.chart.redo() };
+            let Some(crate::chart::Undone::Alerts(changes)) = step else { return };
+            match self.alerts.apply_changes(&mut self.store, &changes) {
+                Ok(inverse) if inverse.is_empty() => continue,
+                Ok(inverse) => self.chart.kept_alert(undo, inverse),
+                Err(e) => {
+                    crate::diag::crumb(format!("couldn't apply alert history: {e}"));
+                    self.chart.kept_alert(!undo, changes);
                 }
             }
+            return;
         }
     }
 
@@ -671,21 +736,27 @@ impl App {
         ui.painter().galley(r.center() - gal.size() / 2.0, gal, t.neg);
         let resp = resp
             .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(tr("Delete every alert. This can't be undone."));
+            .on_hover_text(tr("Delete all alerts"));
         if resp.clicked() {
             ui.data_mut(|d| d.remove::<f64>(id));
-            let ids: Vec<i64> = self.alerts.list.iter().map(|(a, _)| a.id).collect();
-            for id in ids {
-                self.delete_alert(id);
-            }
+            self.delete_all_alerts();
         }
     }
 
     pub(crate) fn delete_alert(&mut self, id: i64) {
-        if let Err(e) = self.store.delete_alert(id) {
-            crate::diag::crumb(format!("couldn't delete an alert: {e}"));
+        self.remove_alerts(&[AlertChange::Remove(id)]);
+    }
+
+    pub(crate) fn delete_all_alerts(&mut self) {
+        let changes: Vec<_> = self.alerts.list.iter().map(|(a, _)| AlertChange::Remove(a.id)).collect();
+        self.remove_alerts(&changes);
+    }
+
+    fn remove_alerts(&mut self, changes: &[AlertChange]) {
+        match self.alerts.apply_changes(&mut self.store, changes) {
+            Ok(inverse) => self.chart.push_alert_undo(inverse),
+            Err(e) => crate::diag::crumb(format!("couldn't delete alerts: {e}")),
         }
-        self.alerts.list.retain(|(a, _)| a.id != id);
     }
 
     /// Whether the active chart can answer for this alert itself: its

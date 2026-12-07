@@ -7,6 +7,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+const UPSERT_ALERT: &str = "INSERT INTO alerts (id, json) VALUES (?1, ?2)
+    ON CONFLICT(id) DO UPDATE SET json = excluded.json";
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: String,
@@ -51,6 +54,8 @@ pub struct Template {
 }
 
 pub struct Store {
+    // A deleted row may still be restored by an open chart's undo stack.
+    highest_deleted_alert: i64,
     conn: Connection,
     dir: PathBuf,
     settings: Settings,
@@ -140,6 +145,7 @@ impl Store {
             }
         }
         Ok(Store {
+            highest_deleted_alert: 0,
             conn,
             dir: dir.to_path_buf(),
             settings,
@@ -266,12 +272,15 @@ impl Store {
     pub fn save_alert(&mut self, id: i64, json: &str) -> Result<i64> {
         if id == 0 {
             self.conn
-                .execute("INSERT INTO alerts (json) VALUES (?1)", params![json])?;
+                .execute(
+                    "INSERT INTO alerts (id, json) SELECT max(?1, coalesce(max(id), 0),
+                     coalesce((SELECT max(alert_id) FROM alert_log), 0)) + 1, ?2 FROM alerts",
+                    params![self.highest_deleted_alert, json],
+                )?;
             Ok(self.conn.last_insert_rowid())
         } else {
             self.conn.execute(
-                "INSERT INTO alerts (id, json) VALUES (?1, ?2)
-                 ON CONFLICT(id) DO UPDATE SET json = excluded.json",
+                UPSERT_ALERT,
                 params![id, json],
             )?;
             Ok(id)
@@ -279,7 +288,24 @@ impl Store {
     }
 
     pub fn delete_alert(&mut self, id: i64) -> Result<()> {
-        self.conn.execute("DELETE FROM alerts WHERE id = ?1", params![id])?;
+        self.apply_alert_rows(&[(id, None)])
+    }
+
+    /// Apply an entire undoable command before its in-memory state changes.
+    /// A missing payload deletes the row, otherwise the original id is kept.
+    pub fn apply_alert_rows(&mut self, rows: &[(i64, Option<String>)]) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        let mut highest_deleted = self.highest_deleted_alert;
+        for (id, payload) in rows {
+            if let Some(json) = payload {
+                tx.execute(UPSERT_ALERT, params![id, json])?;
+            } else {
+                tx.execute("DELETE FROM alerts WHERE id = ?1", params![id])?;
+                highest_deleted = highest_deleted.max(*id);
+            }
+        }
+        tx.commit()?;
+        self.highest_deleted_alert = highest_deleted;
         Ok(())
     }
 

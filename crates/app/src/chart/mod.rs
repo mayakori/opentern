@@ -340,20 +340,17 @@ pub struct Chart {
     pub replay: Option<replay::Replay>,
 }
 
-/// One step in a chart's undo history: its drawings as they were, or a
-/// price alert's price before it was moved on the chart.
+/// A chart keeps drawing snapshots and user alert commands in the same order.
 #[derive(Clone, Debug)]
 enum Step {
     Drawings(Vec<draw::Drawing>),
-    AlertPrice(i64, f64),
+    Alerts(Vec<crate::alerts::AlertChange>),
 }
 
-/// What an undo or redo step was. An alert's price is for the app to set
-/// (alerts aren't the chart's); drawings are already back.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Undone {
     Drawings,
-    AlertPrice(i64, f64),
+    Alerts(Vec<crate::alerts::AlertChange>),
 }
 
 /// An active price alert drawn on the chart.
@@ -1904,10 +1901,10 @@ impl Chart {
         self.push_step(Step::Drawings(self.drawings.clone()));
     }
 
-    /// Remembers a price alert's price before it's moved on the chart, so
-    /// undo puts it back (`App::undo_step` does, the alerts being the app's).
-    pub fn push_alert_undo(&mut self, id: i64, price: f64) {
-        self.push_step(Step::AlertPrice(id, price));
+    pub fn push_alert_undo(&mut self, changes: Vec<crate::alerts::AlertChange>) {
+        if !changes.is_empty() {
+            self.push_step(Step::Alerts(changes));
+        }
     }
 
     fn push_step(&mut self, step: Step) {
@@ -1918,9 +1915,7 @@ impl Chart {
         self.redo.clear();
     }
 
-    /// One step back. Drawings are put back here; an alert's price is
-    /// handed to the app, which sets it and calls `kept_alert` with the
-    /// price it replaced, for redo.
+    /// Drawings are applied here. The app applies alert commands to the workspace.
     pub fn undo(&mut self) -> Option<Undone> {
         match self.undo.pop()? {
             Step::Drawings(prev) => {
@@ -1929,7 +1924,7 @@ impl Chart {
                 self.drawings_changed += 1;
                 Some(Undone::Drawings)
             }
-            Step::AlertPrice(id, price) => Some(Undone::AlertPrice(id, price)),
+            Step::Alerts(changes) => Some(Undone::Alerts(changes)),
         }
     }
 
@@ -1942,14 +1937,13 @@ impl Chart {
                 self.drawings_changed += 1;
                 Some(Undone::Drawings)
             }
-            Step::AlertPrice(id, price) => Some(Undone::AlertPrice(id, price)),
+            Step::Alerts(changes) => Some(Undone::Alerts(changes)),
         }
     }
 
-    /// After the app undid (`to_redo`) or redid an alert move: the price it
-    /// replaced, so the other direction can put it back.
-    pub fn kept_alert(&mut self, to_redo: bool, id: i64, price: f64) {
-        let step = Step::AlertPrice(id, price);
+    /// Return an alert command to either stack without clearing the other.
+    pub fn kept_alert(&mut self, to_redo: bool, changes: Vec<crate::alerts::AlertChange>) {
+        let step = Step::Alerts(changes);
         if to_redo {
             self.redo.push(step);
         } else {
