@@ -82,6 +82,8 @@ pub struct Delivery {
     pub body: String,
     pub notify: bool,
     pub sound: bool,
+    #[cfg(windows)]
+    pub price_alert: bool,
     pub webhook: String,
     pub telegram_chat: Option<String>,
     pub email: Option<EmailTo>,
@@ -127,12 +129,22 @@ fn deliver(d: &Delivery) {
     if d.notify {
         let mut n = notify_rust::Notification::new();
         n.summary(&d.title).body(&d.body).appname("Opentern");
+        // Windows price alerts play separately so Do Not Disturb can suppress the banner.
+        #[cfg(windows)]
+        if d.sound && !d.price_alert {
+            n.sound_name("Default");
+        }
+        #[cfg(not(windows))]
         if d.sound {
             n.sound_name("message-new-instant");
         }
         if let Err(e) = n.show() {
             crate::diag::crumb(format!("desktop notification failed: {e}"));
         }
+    }
+    #[cfg(windows)]
+    if d.price_alert && d.sound {
+        play_price_alert_sound();
     }
     if !d.webhook.trim().is_empty() {
         let json = serde_json::from_str::<serde_json::Value>(&d.body).is_ok();
@@ -179,6 +191,34 @@ fn deliver(d: &Delivery) {
             }
             None => crate::diag::crumb("email: no password in the keychain"),
         }
+    }
+}
+
+#[cfg(windows)]
+fn play_price_alert_sound() {
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::PathBuf;
+    use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_FILENAME, SND_NODEFAULT, SND_SYNC, SND_SYSTEM};
+    use windows_sys::core::w;
+
+    // Wait on the delivery thread so a daemon finishing its last alert does not cut the sound short.
+    let flags = SND_NODEFAULT | SND_SYNC | SND_SYSTEM;
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let wav = PathBuf::from(local)
+            .join("Opentern")
+            .join("Sounds")
+            .join("price-alert.wav");
+        if wav.is_absolute() && wav.is_file() {
+            let filename: Vec<u16> = wav.as_os_str().encode_wide().chain([0]).collect();
+            // SAFETY: filename is NUL-terminated and lives until synchronous playback returns.
+            if unsafe { PlaySoundW(filename.as_ptr(), std::ptr::null_mut(), flags | SND_FILENAME) } != 0 {
+                return;
+            }
+        }
+    }
+    // SAFETY: the alias is a static NUL-terminated UTF-16 string; an alias needs no module.
+    if unsafe { PlaySoundW(w!("Notification.Default"), std::ptr::null_mut(), flags | SND_ALIAS) } == 0 {
+        crate::diag::crumb("couldn't play the Windows notification sound for a price alert");
     }
 }
 
@@ -374,6 +414,8 @@ impl Alerts {
                 body,
                 notify: a.notify,
                 sound: a.sound,
+                #[cfg(windows)]
+                price_alert: matches!(a.condition, Condition::Price { .. } | Condition::Line { .. }),
                 webhook: a.webhook.clone(),
                 telegram_chat: chat,
                 email,
