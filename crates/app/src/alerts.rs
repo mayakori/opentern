@@ -316,6 +316,8 @@ pub struct Delivery {
     pub body: String,
     pub desktop_body: String,
     #[cfg(windows)]
+    pub symbol: String,
+    #[cfg(windows)]
     pub price_image: Option<(std::path::PathBuf, crate::toast_prices::PriceBadge)>,
     pub notify: bool,
     pub sound: bool,
@@ -419,6 +421,7 @@ fn deliver(d: &Delivery) {
             &d.title,
             &d.desktop_body,
             sound == WindowsSound::Banner,
+            &d.symbol,
             d.price_image.as_ref(),
         );
         #[cfg(not(windows))]
@@ -934,6 +937,8 @@ impl Alerts {
             let _ = tx.send(Delivery {
                 title: format!("Opentern: {name}"),
                 desktop_body: copy.render(false, true).0,
+                #[cfg(windows)]
+                symbol: f.symbol.clone(),
                 #[cfg(windows)]
                 price_image: crossing_ink.map(|ink| {
                     (

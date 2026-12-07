@@ -2981,15 +2981,52 @@ impl App {
 
     /// eframe skips UI frames when minimized. Apply a second launch or toast activation
     /// in its logic pass so a minimized main window can show the requested history.
-    fn show_instance_request(&mut self, ctx: &egui::Context, show: bool, history: bool) {
-        if history {
+    fn show_instance_request(
+        &mut self,
+        ctx: &egui::Context,
+        show: bool,
+        history: Option<crate::instance::HistoryRequest>,
+    ) {
+        let activate = history.is_some();
+        if let Some(history) = history {
+            if let Some(id) = history.symbol
+                && self.chart.symbol.id != id
+            {
+                let symbol = self.alert_symbol(&id);
+                self.open_symbol(symbol);
+            }
             self.show_alert_history();
         }
-        if show || history {
+        if show || activate {
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
+    }
+
+    /// Recover an alert symbol's metadata when available, including for a watchlist alert.
+    fn alert_symbol(&mut self, id: &str) -> Symbol {
+        self.alerts
+            .list
+            .iter()
+            .flat_map(|(alert, _)| alert.sym.iter().chain(alert.list.iter().flat_map(|list| &list.symbols)))
+            .chain(
+                self.watchlists
+                    .iter()
+                    .flat_map(|list| &list.items)
+                    .filter_map(|item| match item {
+                        crate::watchlists::Item::Symbol(symbol) => Some(symbol),
+                        crate::watchlists::Item::Section { .. } => None,
+                    }),
+            )
+            .chain(self.slots.iter().flatten().map(|slot| &slot.chart.symbol))
+            .find(|symbol| symbol.id == id)
+            .cloned()
+            .or_else(|| self.recent_symbols().iter().find(|symbol| symbol.id == id).cloned())
+            .unwrap_or_else(|| Symbol {
+                timezone: opentern_data::expr::guess_tz(id),
+                ..Symbol::bare(id)
+            })
     }
 
     /// Everything that isn't drawing: data, scripts, strategies, alerts
@@ -3216,15 +3253,42 @@ mod activation_tests {
     #[test]
     fn alert_history_activation_surfaces_the_window_in_a_logic_only_pass() {
         let mut d = crate::drive::Driver::new("history-logic-only");
+        let before = d.app.chart.symbol.id.clone();
+        let id = "NASDAQ:MSFT";
+        assert_ne!(before, id);
+        let symbol = opentern_core::Symbol {
+            timezone: "America/New_York".into(),
+            ..opentern_core::Symbol::bare(id)
+        };
+        let tf = d.app.chart.tf;
+        d.app.alerts.list.push((
+            opentern_engine::alerts::Alert {
+                list: Some(opentern_engine::alerts::ListTarget {
+                    name: "Test list".into(),
+                    symbols: vec![symbol.clone()],
+                }),
+                ..opentern_engine::alerts::Alert::default()
+            },
+            opentern_engine::alerts::Watch::default(),
+        ));
         let output = d.ctx.run_logic(&egui::RawInput::default(), |ctx| {
-            d.app.show_instance_request(ctx, true, true);
+            d.app
+                .show_instance_request(ctx, true, Some(crate::instance::HistoryRequest::for_symbol(id)));
         });
+        assert_eq!(d.app.chart.symbol, symbol);
+        assert_eq!(d.app.chart.tf, tf);
         assert_eq!(d.app.layout.widget, Some(crate::shell::Widget::Alerts));
         assert!(d.app.alerts.history);
         let commands = &output.viewport_commands[&egui::ViewportId::ROOT];
         assert!(commands.contains(&egui::ViewportCommand::Minimized(false)));
         assert!(commands.contains(&egui::ViewportCommand::Visible(true)));
         assert!(commands.contains(&egui::ViewportCommand::Focus));
+        // Old toasts can still open history by themselves.
+        let _ = d.ctx.run_logic(&egui::RawInput::default(), |ctx| {
+            d.app
+                .show_instance_request(ctx, true, Some(crate::instance::HistoryRequest::default()));
+        });
+        assert_eq!(d.app.chart.symbol, symbol);
     }
 }
 

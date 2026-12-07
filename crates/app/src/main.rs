@@ -148,7 +148,16 @@ fn main() -> eframe::Result<()> {
                 };
                 replay_file = Some(PathBuf::from(path));
             }
-            "--alert-history" => instance::request_history(),
+            "--alert-history" => instance::request_history(instance::HistoryRequest::default()),
+            "--alert-protocol" => {
+                let Some(request) = args.next().as_deref().and_then(instance::HistoryRequest::from_uri) else {
+                    eprintln!("Invalid alert activation");
+                    std::process::exit(2);
+                };
+                instance::request_history(request);
+                // The registered URL is the last argument. Never process options appended to it.
+                break;
+            }
             other => {
                 eprintln!("opentern: unknown option {other} (try --help)");
                 std::process::exit(2);

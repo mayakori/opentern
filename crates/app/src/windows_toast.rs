@@ -9,12 +9,14 @@ pub(crate) fn show(
     title: &str,
     message: &str,
     system_sound: bool,
+    symbol: &str,
     badge: Option<&(std::path::PathBuf, crate::toast_prices::PriceBadge)>,
 ) -> Result<()> {
     let doc = XmlDocument::new()?;
     let audio = if system_sound { "" } else { r#"<audio silent="true"/>"# };
+    let launch = crate::instance::HistoryRequest::for_symbol(symbol).uri();
     doc.LoadXml(&HSTRING::from(format!(
-        r#"<toast activationType="protocol" launch="opentern-alert:history"><visual><binding template="ToastGeneric"><text/><text/></binding></visual>{audio}</toast>"#
+        r#"<toast activationType="protocol" launch="{launch}"><visual><binding template="ToastGeneric"><text/><text/></binding></visual>{audio}</toast>"#
     )))?;
     let card = badge.and_then(|(dir, badge)| badge.image_uri(dir).map(|uri| (badge, uri)));
     let body = card.as_ref().map_or(message, |(badge, _)| badge.caption.as_str());

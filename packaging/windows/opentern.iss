@@ -75,7 +75,7 @@ Name: "{autodesktop}\Opentern"; Filename: "{app}\opentern.exe"; Tasks: desktopic
 [Registry]
 Root: HKA; Subkey: "Software\Classes\opentern-alert"; ValueType: string; ValueData: "URL:OpenTern alert"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\opentern-alert"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
-Root: HKA; Subkey: "Software\Classes\opentern-alert\shell\open\command"; ValueType: string; ValueData: """{app}\opentern.exe"" --alert-history"
+Root: HKA; Subkey: "Software\Classes\opentern-alert\shell\open\command"; ValueType: string; ValueData: """{app}\opentern.exe"" --alert-protocol ""%1"""
 Root: HKA; Subkey: "Software\Classes\AppUserModelId\OpenTern.Desktop"; ValueType: string; ValueName: "DisplayName"; ValueData: "OpenTern"; Flags: uninsdeletekey
 
 [Run]
