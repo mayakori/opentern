@@ -25,6 +25,7 @@ struct Source {
 
 pub struct AlertForm {
     alert: Alert,
+    focus_create: bool,
     /// What's picked first: the symbol's price, each indicator, each line.
     groups: Vec<String>,
     sources: Vec<Source>,
@@ -54,15 +55,20 @@ pub struct AlertForm {
 impl App {
     /// Opens the alert dialog for a new alert on the chart (or to edit one).
     pub(crate) fn open_alert_dialog(&mut self, edit: Option<Alert>) {
-        self.alert_dialog(edit, None);
+        self.alert_dialog(edit, None, false);
     }
 
     /// A new price alert at `price` (the "+" by the price scale).
     pub(crate) fn open_alert_at(&mut self, price: f64) {
-        self.alert_dialog(None, Some(price));
+        self.alert_dialog(None, Some(price), false);
     }
 
-    fn alert_dialog(&mut self, edit: Option<Alert>, at: Option<f64>) {
+    /// A keyboard-opened form starts on Create so Enter activates the same button.
+    pub(crate) fn open_shortcut_alert(&mut self, at: Option<f64>) {
+        self.alert_dialog(None, at, true);
+    }
+
+    fn alert_dialog(&mut self, edit: Option<Alert>, at: Option<f64>, focus_create: bool) {
         let price = at.or_else(|| self.last_price(&self.chart.symbol.id)).unwrap_or(0.0);
         let mut groups = vec![self.chart.symbol.ticker().to_string()];
         let mut sources = vec![Source {
@@ -151,6 +157,7 @@ impl App {
             v(crate::alerts::EMAIL_TO),
         ];
         let mut form = AlertForm {
+            focus_create,
             alert: Alert {
                 symbol: self.chart.symbol.id.clone(),
                 tf: self.chart.tf.label(),
@@ -507,7 +514,11 @@ impl AlertForm {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let label = if editing { tr("Save") } else { tr("Create") };
-                    if crate::widgets::primary(ui, &format!("  {label}  ")).clicked() {
+                    let submit = crate::widgets::primary(ui, &format!("  {label}  "));
+                    if std::mem::take(&mut self.focus_create) {
+                        submit.request_focus();
+                    }
+                    if submit.clicked() {
                         match self.build(&src) {
                             Ok(a) => {
                                 if self.alert.telegram

@@ -2769,7 +2769,7 @@ impl App {
         self.shortcuts(&ctx);
         self.shell(ui);
         if std::mem::take(&mut self.cursor_alert_requested) && self.modal.is_none() {
-            self.open_alert_dialog(None);
+            self.open_shortcut_alert(None);
         }
         self.drawing_bar(&ctx);
         self.favorite_toolbar(&ctx);

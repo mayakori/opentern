@@ -834,7 +834,7 @@ impl App {
         if let Some(price) = price {
             self.activate(slot);
             self.cursor_alert_requested = false;
-            self.open_alert_at(price);
+            self.open_shortcut_alert(Some(price));
         }
     }
 
