@@ -2427,10 +2427,8 @@ impl App {
         if self.demo {
             return;
         }
-        // A symbol on a chart shows the chart's price in the watchlist too
-        // (whichever arrived last has already reached the chart). Only once
-        // the chart is live: a chart just opened shows the cached bars
-        // first, and their last close is old (it flashed in the watchlist).
+        // A live chart owns its price. Mirror new chart bars into existing
+        // watchlist quotes without using cached or replayed chart prices.
         let mut moved = Vec::new();
         let slots = self.slots.iter().flatten().map(|s| &s.chart);
         for c in std::iter::once(&self.chart)
@@ -2447,6 +2445,26 @@ impl App {
         for (id, last, prev) in moved {
             self.spread_quote(&id, last, prev);
         }
+    }
+
+    pub(crate) fn on_watchlist_quote(&mut self, id: String, last: f64, prev: f64) {
+        self.quote_at.insert(id.clone(), std::time::Instant::now());
+        let last = if self.demo {
+            last
+        } else {
+            // The quote has no observation time and may describe another
+            // session. Only the chart's provider may update chart bars.
+            let slots = self.slots.iter().flatten().map(|slot| &slot.chart);
+            let price = std::iter::once(&self.chart)
+                .chain(slots)
+                .filter(|chart| chart.symbol.id == id && chart.status == opentern_data::Status::Live)
+                .find_map(Chart::last_price)
+                .unwrap_or(last);
+            self.indices_quote(&id, price);
+            self.spread_quote(&id, price, prev);
+            price
+        };
+        self.quotes.insert(id, (last, prev));
     }
 
     fn poll_events(&mut self) {
@@ -2471,23 +2489,7 @@ impl App {
                         None => self.extended.remove(&id),
                     };
                 }
-                Event::Quote { id, last, prev } if self.demo => {
-                    self.quote_at.insert(id.clone(), std::time::Instant::now());
-                    self.quotes.insert(id, (last, prev));
-                }
-                Event::Quote { id, last, prev } => {
-                    let now = jiff::Timestamp::now().as_millisecond();
-                    let slots = self.slots.iter_mut().flatten().map(|s| &mut s.chart);
-                    for c in std::iter::once(&mut self.chart).chain(slots) {
-                        if c.symbol.id == id {
-                            c.take_quote(last, now);
-                        }
-                    }
-                    self.quote_at.insert(id.clone(), std::time::Instant::now());
-                    self.indices_quote(&id, last);
-                    self.spread_quote(&id, last, prev);
-                    self.quotes.insert(id, (last, prev));
-                }
+                Event::Quote { id, last, prev } => self.on_watchlist_quote(id, last, prev),
                 Event::Replaced { from, to } => self.pair_replaced(from, to),
                 Event::Funding { id, result } => {
                     let slots = self.slots.iter_mut().flatten().map(|s| &mut s.chart);

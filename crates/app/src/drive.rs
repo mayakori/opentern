@@ -3078,16 +3078,68 @@ mod formula_tests {
     }
 
     #[test]
+    fn late_regular_quote_leaves_the_soxl_premarket_chart_unchanged() {
+        use opentern_core::{Bar, Symbol, Timeframe};
+        use opentern_data::{Event, Status};
+
+        let mut d = Driver::new("soxl-premarket-quote");
+        let id = "AMEX:SOXL";
+        d.app.demo = false;
+        d.app.chart.tf = Timeframe::parse("1m").unwrap();
+        d.app.open_symbol(Symbol::bare(id));
+        d.app.chart.ext = true;
+        let chart = d.app.chart.id;
+        let bar = Bar {
+            time: jiff::Timestamp::now().as_millisecond() - 1_000,
+            open: 36.83,
+            high: 36.9395,
+            low: 36.801,
+            close: 36.871,
+            volume: 0.0,
+        };
+        d.app.chart.apply(Event::Bars {
+            chart,
+            bars: vec![bar],
+            complete: false,
+        });
+        d.app.chart.apply(Event::Status {
+            chart,
+            status: Status::Live,
+        });
+        let initial = d.app.chart.bars.last().copied().unwrap();
+
+        // Yahoo Spark's latest regular close and the intact extended-hours candle.
+        d.app.on_watchlist_quote(id.into(), 38.2, 47.62);
+        d.app.chart.settle();
+        assert_eq!(d.app.chart.last_price(), Some(36.871));
+        assert_eq!(d.app.chart.bars.last(), Some(&initial));
+        assert_eq!(d.app.quotes[id].0, 36.871);
+
+        d.app.on_watchlist_quote("AMEX:SOXX".into(), 137.60, 140.0);
+        assert_eq!(d.app.quotes["AMEX:SOXX"].0, 137.60);
+        assert_eq!(d.app.chart.bars.last(), Some(&initial));
+
+        // The next chart-provider update may move the price and a later quote may not rewind it.
+        let mut fresh = bar;
+        fresh.close = 36.919;
+        d.app.chart.apply(Event::Tick { chart, bar: fresh });
+        d.app.on_watchlist_quote(id.into(), 38.2, 47.62);
+        d.app.chart.settle();
+        assert_eq!(d.app.chart.last_price(), Some(36.919));
+        assert_eq!(d.app.chart.bars.last().unwrap().high, 36.9395);
+        assert_eq!(d.app.quotes[id].0, 36.919);
+    }
+
+    #[test]
     fn the_watchlist_and_the_chart_show_one_price() {
         let mut d = Driver::new("one-price");
         let id = d.app.chart.symbol.id.clone();
         d.wait(|a| a.quotes.contains_key(&a.chart.symbol.id));
         // Demo charts and quotes are separate made-up paths; sync them here.
         d.app.demo = false;
-        let now = jiff::Timestamp::now().as_millisecond();
         let p = d.app.chart.last_price().unwrap() * 1.01;
         let original = d.app.chart.last_price();
-        d.app.chart.take_quote(p, now);
+        d.app.on_watchlist_quote(id.clone(), p, p);
         assert_eq!(
             d.app.chart.last_price(),
             original,
@@ -3102,10 +3154,10 @@ mod formula_tests {
         assert_eq!(d.app.chart.last_price(), Some(p));
         d.frame(vec![]);
         assert_eq!(d.app.quotes[&id].0, p);
-        // A quote after the bar's period is over stays out of it.
-        let tf = d.app.chart.tf.millis().unwrap();
-        d.app.chart.take_quote(p * 2.0, now + 2 * tf);
+        // A subsequent watchlist quote still follows the chart's current price.
+        d.app.on_watchlist_quote(id.clone(), p * 2.0, p);
         assert_eq!(d.app.chart.last_price(), Some(p));
+        assert_eq!(d.app.quotes[&id].0, p);
     }
 
     /// Too narrow for the bottom tabs: the open one is scrolled into view,

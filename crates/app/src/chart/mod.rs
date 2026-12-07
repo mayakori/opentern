@@ -1538,32 +1538,6 @@ impl Chart {
         (!self.replaying()).then(|| self.raw.last().map(|b| b.close)).flatten()
     }
 
-    /// A quote that arrived after the chart's last update: moved into the
-    /// forming bar, so the chart and the watchlist show the same price.
-    /// Ignored once that bar's period is over (the quote may belong to the
-    /// next one).
-    pub fn take_quote(&mut self, price: f64, now_ms: i64) {
-        // Binance watchlist quotes and Treasury yields carry no observation
-        // time here. Their chart providers already send complete, dated bars.
-        if self.symbol.exchange() == "BINANCE" || self.symbol.id == opentern_core::TREASURY_2Y {
-            return;
-        }
-
-        let Some(&last) = self.raw.last() else { return };
-        let span = self.tf.millis().unwrap_or(31 * 86_400_000);
-        if self.replaying() || !price.is_finite() || price <= 0.0 || last.close == price || now_ms >= last.time + span {
-            return;
-        }
-        let bar = Bar {
-            close: price,
-            high: last.high.max(price),
-            low: last.low.min(price),
-            ..last
-        };
-        // Stepped with the rest of the batch (`settle`), not per quote.
-        self.apply_deferred(Event::Tick { chart: self.id, bar });
-    }
-
     /// How long a live chart's prices have gone without moving while its
     /// market is open, once that's long enough to mention (5 minutes).
     /// Quiet symbols can go that long without a trade, so it's said as a
@@ -2065,23 +2039,6 @@ mod tests {
     fn chart() -> Chart {
         let sym = opentern_core::starter_watchlist().remove(0);
         Chart::new(1, sym, Timeframe::parse("1h").unwrap())
-    }
-
-    #[test]
-    fn treasury_observations_keep_their_published_values() {
-        let mut c = Chart::new(1, opentern_core::treasury_2y(), Timeframe::parse("1D").unwrap());
-        let b = Bar {
-            time: 86_400_000,
-            open: 4.79,
-            high: 4.79,
-            low: 4.79,
-            close: 4.79,
-            volume: 0.0,
-        };
-        c.raw = vec![b];
-        c.bars = vec![b];
-        c.take_quote(4.86, b.time + 1_000);
-        assert_eq!(c.raw, vec![b], "only a dated Treasury observation may revise a bar");
     }
 
     #[test]
