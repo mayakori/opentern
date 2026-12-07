@@ -7,6 +7,7 @@
 
 use crate::provider::{self, Error, Live, Provider, Result};
 use crate::resample::to_utc_midnight;
+use opentern_core::price_tick::{PriceSource, PriceTick};
 use opentern_core::{AssetKind, Bar, Symbol, Timeframe};
 use std::time::Duration;
 
@@ -42,6 +43,84 @@ struct ChartReply {
     bars: Vec<Bar>,
     meta: serde_json::Value,
     provisional: Option<i64>,
+    extended_tick: Option<PriceTick>,
+}
+
+/// The 1m chart can end with a single quote at its own second in pre/post market.
+/// Inspect the raw row: parse_chart skips incomplete rows and defaults missing volume to zero.
+fn extended_tick(result: &serde_json::Value) -> Option<PriceTick> {
+    let meta = &result["meta"];
+    if meta["dataGranularity"] != "1m" {
+        return None;
+    }
+    let times = result["timestamp"].as_array()?;
+    let [.., prev, last] = times.as_slice() else {
+        return None;
+    };
+    let second = last.as_i64()?;
+    if second % 60 == 0 || prev.as_i64()? >= second {
+        return None;
+    }
+    let period = &meta["currentTradingPeriod"];
+    let in_session = ["pre", "post"].iter().any(|k| {
+        matches!((period[k]["start"].as_i64(), period[k]["end"].as_i64()),
+            (Some(a), Some(b)) if (a..b).contains(&second))
+    });
+    if !in_session {
+        return None;
+    }
+    let quote = &result["indicators"]["quote"][0];
+    let last_value = |key: &str| {
+        let col = quote[key].as_array()?;
+        (col.len() == times.len()).then(|| col.last()?.as_f64()).flatten()
+    };
+    let price = last_value("close")?;
+    if !price.is_finite()
+        || price <= 0.0
+        || last_value("volume") != Some(0.0)
+        || ["open", "high", "low"].iter().any(|k| last_value(k) != Some(price))
+    {
+        return None;
+    }
+    Some(PriceTick::new(
+        price,
+        provider::secs_ms(second)?,
+        PriceSource::YahooQuote,
+    ))
+}
+
+/// Select a single fresh observation for this symbol. Conflicting prices at
+/// the same newest second cannot be ordered from Yahoo's payload.
+fn alert_quote(
+    meta: &serde_json::Value,
+    symbol: &str,
+    prepost: bool,
+    tail: Option<PriceTick>,
+    now: i64,
+) -> Option<PriceTick> {
+    if !meta["symbol"].as_str()?.eq_ignore_ascii_case(symbol) {
+        return None;
+    }
+    let quotes = [
+        ("regularMarketTime", "regularMarketPrice"),
+        ("preMarketTime", "preMarketPrice"),
+        ("postMarketTime", "postMarketPrice"),
+    ];
+    let mut points = quotes[..if prepost { 3 } else { 1 }]
+        .iter()
+        .filter_map(|&(time, price)| {
+            Some(PriceTick::new(
+                meta[price].as_f64()?,
+                provider::secs_ms(meta[time].as_i64()?)?,
+                PriceSource::YahooQuote,
+            ))
+        })
+        .chain(tail.filter(|_| prepost))
+        .filter(|q| q.fresh(now));
+    let newest = points.clone().max_by_key(|q| q.exchange_time_ms)?;
+    points
+        .all(|q| q.exchange_time_ms != newest.exchange_time_ms || q.price == newest.price)
+        .then_some(newest)
 }
 
 pub struct Yahoo {
@@ -713,6 +792,7 @@ impl Yahoo {
                 bars: out,
                 meta,
                 provisional: None,
+                extended_tick: None,
             });
         }
         let (iv, _) = interval(tf).ok_or_else(|| Error::Bad(format!("Yahoo has no {} bars", tf.label())))?;
@@ -730,6 +810,15 @@ impl Yahoo {
         );
         let v = provider::get_json(&self.agent, &url)?;
         let (mut bars, meta) = parse_chart(&v, !tf.is_intraday())?;
+        let extended_tick = if self.prepost
+            && iv == "1m"
+            && matches!(sym.kind, AssetKind::Stock | AssetKind::Fund)
+            && opentern_core::calendar::Market::of(sym) == opentern_core::calendar::Market::Us
+        {
+            extended_tick(&v["chart"]["result"][0])
+        } else {
+            None
+        };
         let mut provisional = None;
         if let Some(step) = tf.millis().filter(|_| tf.is_intraday()) {
             provisional = fold_now_point(&mut bars, &meta, step, self.prepost);
@@ -767,6 +856,7 @@ impl Yahoo {
             bars,
             meta,
             provisional,
+            extended_tick,
         })
     }
 
@@ -907,31 +997,13 @@ impl Provider for Yahoo {
                     mut bars,
                     meta,
                     provisional,
+                    extended_tick,
                 } = self.since_with_meta(sym, tf, since)?;
-                if meta["symbol"]
-                    .as_str()
-                    .is_some_and(|s| s.eq_ignore_ascii_case(&ticker(&sym.id)))
+                if let Some(tick) =
+                    alert_quote(&meta, &ticker(&sym.id), self.prepost, extended_tick, provider::now_ms())
+                    && !sink(Live::Price(tick))
                 {
-                    let mut points = Vec::new();
-                    for prefix in ["regularMarket", "preMarket", "postMarket"] {
-                        if prefix != "regularMarket" && !self.prepost {
-                            continue;
-                        }
-                        let t = meta[format!("{prefix}Time")].as_i64().and_then(provider::secs_ms);
-                        let p = meta[format!("{prefix}Price")].as_f64();
-                        if let (Some(t), Some(p)) = (t, p) {
-                            points.push((t, p));
-                        }
-                    }
-                    if let Some((t, p)) = points.into_iter().max_by_key(|(t, _)| *t)
-                        && !sink(Live::Price(opentern_core::price_tick::PriceTick::new(
-                            p,
-                            t,
-                            opentern_core::price_tick::PriceSource::YahooQuote,
-                        )))
-                    {
-                        return Ok(());
-                    }
+                    return Ok(());
                 }
                 // A bar started from Yahoo's live point (`fold_now_point`)
                 // keeps its open, high and low from the polls before.
@@ -1117,6 +1189,84 @@ pub(crate) fn urlencode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn extended_reply(session: &str) -> serde_json::Value {
+        serde_json::json!({
+            "meta": {"symbol":"TEST", "dataGranularity":"1m", "regularMarketTime":60,
+                     "regularMarketPrice":20.0, "currentTradingPeriod":{(session):{"start":120,"end":240}}},
+            "timestamp":[120, 157],
+            "indicators":{"quote":[{"open":[9.0,10.25],"high":[10.0,10.25],
+                "low":[8.0,10.25],"close":[9.5,10.25],"volume":[100,0]}]}
+        })
+    }
+
+    #[test]
+    fn yahoo_alerts_use_the_raw_second_in_pre_and_post_market() {
+        for session in ["pre", "post"] {
+            let r = extended_reply(session);
+            let tail = extended_tick(&r);
+            let get = |now| alert_quote(&r["meta"], "TEST", true, tail, now);
+            let tick = get(158_000).unwrap();
+            assert_eq!(
+                (tick.price, tick.exchange_time_ms, tick.source),
+                (10.25, 157_000, PriceSource::YahooQuote)
+            );
+            assert!(get(217_001).is_none()); // never refresh a quote by polling it again
+            assert!(get(151_999).is_none());
+            assert!(alert_quote(&r["meta"], "OTHER", true, tail, 158_000).is_none());
+            assert!(alert_quote(&r["meta"], "TEST", false, tail, 158_000).is_none());
+        }
+    }
+
+    #[test]
+    fn yahoo_alerts_skip_ambiguous_or_incomplete_rows() {
+        use serde_json::{Value, json};
+        let raw = extended_reply("pre");
+        let probes = [
+            ("/meta/dataGranularity", json!("1d")),
+            ("/meta/currentTradingPeriod", json!({})),
+            ("/meta/currentTradingPeriod/pre/end", json!(157)),
+            ("/meta/currentTradingPeriod/pre/start", json!(158)),
+            ("/timestamp/1", json!(180)),
+            ("/timestamp/0", json!(157)),
+            ("/indicators/quote/0/open/1", json!(10.20)),
+            ("/indicators/quote/0/high/1", json!(10.45)),
+            ("/indicators/quote/0/low/1", json!(10.0)),
+            ("/indicators/quote/0/close/1", Value::Null),
+            ("/indicators/quote/0/volume/1", Value::Null),
+            ("/indicators/quote/0/volume/1", json!(100)),
+            ("/indicators/quote/0/volume", json!([0])),
+            ("/timestamp", json!([157])),
+        ];
+        for (path, value) in probes {
+            let mut r = raw.clone();
+            *r.pointer_mut(path).unwrap() = value;
+            assert!(extended_tick(&r).is_none(), "{path}");
+        }
+    }
+
+    #[test]
+    fn yahoo_alerts_keep_regular_quotes_and_resolve_session_handoffs_by_time() {
+        use serde_json::json;
+        let mut r = extended_reply("pre");
+        let tail = extended_tick(&r);
+        let m = &mut r["meta"];
+        let get = |m: &serde_json::Value, ext| {
+            alert_quote(m, "TEST", ext, tail, 158_000).map(|q| (q.price, q.exchange_time_ms))
+        };
+        m["regularMarketTime"] = json!(156);
+        assert_eq!(get(m, false), Some((20.0, 156_000)));
+        assert_eq!(get(m, true), Some((10.25, 157_000)));
+        m["postMarketTime"] = json!(158);
+        m["postMarketPrice"] = json!(11.25);
+        assert_eq!(get(m, true), Some((11.25, 158_000)));
+        m["postMarketTime"] = json!(157);
+        assert_eq!(get(m, true), None); // two different values for the newest second
+        m["postMarketPrice"] = json!(10.25);
+        assert_eq!(get(m, true), Some((10.25, 157_000)));
+        m["postMarketTime"] = json!(999);
+        assert_eq!(get(m, true), Some((10.25, 157_000))); // bad future metadata cannot mask a valid quote
+    }
 
     #[test]
     fn charts_poll_slowly_while_their_market_is_shut() {

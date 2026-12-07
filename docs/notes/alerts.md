@@ -67,6 +67,10 @@ Moved out of `AGENTS.md` (Nov 2026) to keep the briefing short. Keep it current:
   reconnect starts a new baseline. A bar-close firing records the last closed
   sample and its predecessor. A percentage or study alert on the same symbol and
   interval opens its own bar feed and keeps the release's per-symbol evaluation.
+- For US stocks and funds the Yahoo alert feed also reads the final extended-hours
+  observation from a 1m chart response. Its price and provider second stay together
+  before the chart folds it into a candle. Incomplete rows and minute-aligned bars
+  are skipped. Freshness, ordering and reconnect rules still apply.
 - **`watcher.rs`**: UI-free alert evaluation: a hub session per (symbol,
   tf) and the alert's study rebuilt from `Alert::study_spec` (built-in id
   or `pine:file`, inputs) via `pine_host::instance_for_file` (Pine with the
