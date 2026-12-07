@@ -1480,6 +1480,11 @@ impl Chart {
         self.moved.map(|m| m.elapsed())
     }
 
+    pub(crate) fn price_at_tick(&self, price: f64) -> f64 {
+        let tick = if self.symbol.tick_size > 0.0 { self.symbol.tick_size } else { 0.01 };
+        (price / tick).round() * tick
+    }
+
     pub fn last_price(&self) -> Option<f64> {
         (!self.replaying()).then(|| self.raw.last().map(|b| b.close)).flatten()
     }

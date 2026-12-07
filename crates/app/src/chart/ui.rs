@@ -78,6 +78,7 @@ pub struct ChartUi {
     pub(crate) input_markers: InputMarkers,
     /// Where the main pane was last frame (the drawing toolbar sits on it).
     pub main_rect: Rect,
+    pub(crate) alert_price_scale: Option<YMap>,
     /// The bar under the crosshair (for the data window).
     pub hover_index: Option<usize>,
     /// Which pane a scale drag started on.
@@ -112,6 +113,7 @@ impl Default for ChartUi {
             draw: Default::default(),
             input_markers: Default::default(),
             main_rect: Rect::NOTHING,
+            alert_price_scale: None,
             hover_index: None,
             scale_drag: None,
             time_drag: None,
@@ -962,15 +964,10 @@ pub fn show(
         && !alert_used
         && let Some(p) = plot_resp.interact_pointer_pos()
     {
-        let tick = if chart.symbol.tick_size > 0.0 {
-            chart.symbol.tick_size
-        } else {
-            0.01
-        };
         let price = geos
             .first()
             .filter(|g| g.rect.contains(p))
-            .map(|g| (g.y.value(p.y) / tick).round() * tick);
+            .map(|g| chart.price_at_tick(g.y.value(p.y)));
         actions.push(Action::ChartMenu { pos: p, price });
     }
     if plot_resp.hovered() && (interactive || placing) {
@@ -1414,6 +1411,7 @@ pub fn show(
     if let Some(g) = geos.first() {
         super::drawing_ui::paint(&painter, chart, &cui.draw, tools, x, g.y, g.rect, pal.bg);
         cui.main_rect = g.rect;
+        cui.alert_price_scale = (interactive && n > 0).then_some(g.y);
     }
 
     // ---- scales

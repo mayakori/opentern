@@ -75,6 +75,8 @@ pub struct App {
     pub layout_name: String,
     pub study_menu: Option<(u64, egui::Pos2)>,
     pub compare_menu: Option<(usize, egui::Pos2)>,
+    /// Resolve the alert shortcut after the chart has mapped this frame's pointer.
+    pub(crate) cursor_alert_requested: bool,
     /// The menu from the "+" by the price scale.
     pub price_menu: Option<PriceMenu>,
     /// A right-clicked alert line's menu: (chart, alert, where).
@@ -313,6 +315,7 @@ impl App {
             layout_name,
             study_menu: None,
             compare_menu: None,
+            cursor_alert_requested: false,
             price_menu: None,
             alert_menu: None,
             chart_menu: None,
@@ -2563,7 +2566,7 @@ impl App {
     fn run_shortcut(&mut self, ctx: &egui::Context, a: crate::keys::Action) {
         use crate::keys::Action;
         match a {
-            Action::Alert => self.open_alert_dialog(None),
+            Action::Alert => self.cursor_alert_requested = true,
             Action::ResetView => self.chart.reset_view(),
             Action::Snapshot => self.take_snapshot(crate::snapshot::Snap::Save),
             Action::Watch => self.watch_chart_symbol(),
@@ -2765,6 +2768,9 @@ impl App {
         self.claude_note_click(&ctx);
         self.shortcuts(&ctx);
         self.shell(ui);
+        if std::mem::take(&mut self.cursor_alert_requested) && self.modal.is_none() {
+            self.open_alert_dialog(None);
+        }
         self.drawing_bar(&ctx);
         self.favorite_toolbar(&ctx);
         self.modal(&ctx);

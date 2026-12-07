@@ -16,6 +16,36 @@ use crate::theme::Theme;
 use egui::{CornerRadius, Rect, Sense, Stroke, Ui, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
+/// A Windows key event can hide egui's hover position while the mouse is still
+/// over the chart. Read the foreground window's client coordinates for that key.
+#[cfg(windows)]
+fn windows_alert_pointer(ctx: &egui::Context) -> Option<egui::Pos2> {
+    use windows_sys::Win32::{
+        Foundation::POINT,
+        Graphics::Gdi::ScreenToClient,
+        UI::{Input::KeyboardAndMouse::GetActiveWindow, WindowsAndMessaging::{
+            GetCursorPos, GetForegroundWindow, IsChild, WindowFromPoint,
+        }},
+    };
+    let mut point = POINT::default();
+    // SAFETY: point is valid for both calls; the window handles belong to the OS.
+    unsafe {
+        let window = GetActiveWindow();
+        if window.is_null() || window != GetForegroundWindow() || GetCursorPos(&mut point) == 0 {
+            return None;
+        }
+        let under_pointer = WindowFromPoint(point);
+        if under_pointer != window && IsChild(window, under_pointer) == 0 {
+            return None;
+        }
+        if ScreenToClient(window, &mut point) == 0 {
+            return None;
+        }
+    }
+    let ppp = ctx.pixels_per_point();
+    Some(pos2(point.x as f32 / ppp, point.y as f32 / ppp))
+}
+
 /// How the charts are arranged.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Grid {
@@ -582,9 +612,20 @@ impl App {
         self.grid_rect = full;
         self.favbar.charts_pass = ui.ctx().cumulative_pass_nr();
         let n = self.chart_count();
+        let pointer = ui.ctx().pointer_hover_pos();
+        #[cfg(windows)]
+        let pointer = pointer.or_else(|| {
+            if self.cursor_alert_requested { windows_alert_pointer(ui.ctx()) } else { None }
+        });
         if n <= 1 {
             self.multi.cross = None;
             self.chart_cell(ui, t, full, 0);
+            if self.cursor_alert_requested
+                && let Some(pos) = pointer
+                && ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
+            {
+                self.alert_at_hovered_price(0, pos);
+            }
             return;
         }
         let unit = self.unit_cells();
@@ -595,7 +636,6 @@ impl App {
             None => cells_in(&unit, full),
         };
         ui.painter().rect_filled(full, CornerRadius::ZERO, t.border);
-        let pointer = ui.ctx().pointer_hover_pos();
         let pressed = ui.input(|i| i.pointer.any_pressed());
         // The edges between charts, a few pixels either side.
         let edges = if self.multi.maximized.is_some() {
@@ -665,6 +705,9 @@ impl App {
             if over == Some(i) {
                 cross = hover;
             }
+        }
+        if self.cursor_alert_requested && !on_top && let (Some(i), Some(pos)) = (over, pointer) {
+            self.alert_at_hovered_price(i, pos);
         }
         let (cross, symbol) = cross.unzip();
         if self.multi.cross != cross {
@@ -779,6 +822,20 @@ impl App {
             }
         }
         self.sync_views(over.unwrap_or(self.active));
+    }
+
+    fn alert_at_hovered_price(&mut self, slot: usize, pos: egui::Pos2) {
+        let price = self.with_slot(slot, |app| {
+            app.chart_ui.alert_price_scale
+                .filter(|_| app.chart_ui.main_rect.contains(pos))
+                .map(|scale| app.chart.price_at_tick(scale.value(pos.y)))
+                .filter(|price| price.is_finite())
+        }).flatten();
+        if let Some(price) = price {
+            self.activate(slot);
+            self.cursor_alert_requested = false;
+            self.open_alert_at(price);
+        }
     }
 
     fn chart_cell(&mut self, ui: &mut Ui, t: &Theme, rect: Rect, _i: usize) {
