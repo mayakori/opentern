@@ -28,6 +28,7 @@ struct Feed {
     symbol: Symbol,
     tf: Timeframe,
     bars: Vec<Bar>,
+    prices: Option<crossbeam_channel::Receiver<opentern_data::alert_prices::Update>>,
     /// Bumped on every change; `resets` when the whole series is replaced.
     version: u64,
     resets: u64,
@@ -50,7 +51,8 @@ pub struct Watcher {
 
 /// The data an alert needs: its symbol on its interval.
 fn feed_key(a: &Alert) -> String {
-    format!("{}|{}", a.symbol, a.tf)
+    let price = matches!(a.condition, Condition::Price { .. } | Condition::Line { .. });
+    format!("{}|{}|{}",a.symbol,a.tf,price)
 }
 
 impl Watcher {
@@ -71,13 +73,13 @@ impl Watcher {
 
     /// Opens sessions for these alerts' symbols and closes the rest.
     pub fn sync<'a>(&mut self, alerts: impl Iterator<Item = &'a Alert>, send: &dyn Fn(Request)) {
-        let mut wanted: HashMap<String, (Symbol, Timeframe)> = HashMap::new();
+        let mut wanted: HashMap<String, (Symbol, Timeframe, bool)> = HashMap::new();
         let mut ids = Vec::new();
         for a in alerts {
             ids.push(a.id);
             let Some(tf) = Timeframe::parse(&a.tf) else { continue };
             let sym = a.sym.clone().unwrap_or_else(|| Symbol::bare(&a.symbol));
-            wanted.entry(feed_key(a)).or_insert((sym, tf));
+            wanted.entry(feed_key(a)).or_insert((sym, tf, matches!(a.condition,Condition::Price{..}|Condition::Line{..})));
         }
         self.feeds.retain(|k, f| {
             let keep = wanted.contains_key(k);
@@ -86,21 +88,24 @@ impl Watcher {
             }
             keep
         });
-        for (k, (symbol, tf)) in wanted {
+        for (k, (symbol, tf, price)) in wanted {
             if self.feeds.contains_key(&k) {
                 continue;
             }
             let session = crate::chart::new_session_id();
-            send(Request::Open {
-                chart: session,
-                symbol: symbol.clone(),
-                tf,
-                ext: false,
-            });
+            let prices=if price {
+                let (ticks,rx)=crossbeam_channel::bounded(4096);
+                send(Request::OpenPrices{chart:session,symbol:symbol.clone(),tf,ticks});
+                Some(rx)
+            } else {
+                send(Request::Open { chart:session, symbol:symbol.clone(), tf, ext:false });
+                None
+            };
             self.feeds.insert(
                 k,
                 Feed {
                     session,
+                    prices,
                     symbol,
                     tf,
                     bars: Vec::new(),
@@ -110,6 +115,14 @@ impl Watcher {
             );
         }
         self.runs.retain(|id, _| ids.contains(id));
+    }
+
+    pub fn price_batches(&self) -> Vec<(String,String,Vec<opentern_data::alert_prices::Update>)> {
+        self.feeds.values().filter_map(|feed| {
+            let rx=feed.prices.as_ref()?;
+            let batch:Vec<_>=rx.try_iter().take(4096).collect();
+            (!batch.is_empty()).then(||(feed.symbol.id.clone(),feed.tf.label(),batch))
+        }).collect()
     }
 
     /// Takes the hub events meant for its sessions; hands back the rest.
@@ -158,7 +171,7 @@ impl Watcher {
     }
 
     /// What the alert sees now.
-    pub fn probe(&mut self, a: &Alert, now: i64) -> Probe {
+    pub fn probe(&mut self, a: &Alert, _now: i64) -> Probe {
         let Some(f) = self.feeds.get(&feed_key(a)) else {
             return Probe::Nothing;
         };
@@ -167,11 +180,7 @@ impl Watcher {
         };
         let (price, bucket) = (last.close, last.time);
         match &a.condition {
-            Condition::Price { value, .. } => Probe::Values(price, *value, bucket),
-            Condition::Line { .. } => match a.condition.line_price(now) {
-                Some(l) => Probe::Values(price, l, bucket),
-                None => Probe::Nothing,
-            },
+            Condition::Price { .. } | Condition::Line { .. } => Probe::Nothing,
             Condition::Plot { plot, value, .. } => {
                 let (plot, value) = (*plot, *value);
                 let Some(inst) = self.run(a) else {

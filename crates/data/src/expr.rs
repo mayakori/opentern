@@ -613,6 +613,51 @@ impl Provider for ExprProvider {
     /// error (one member's failed poll doesn't stop the index). A leg with
     /// no new price counts at its last one. The stream ends, with the real
     /// error, only when every leg is failing at once.
+    fn timestamped_prices(&self,_:&Symbol,tf:Timeframe,sink:&mut dyn FnMut(Option<opentern_core::price_tick::PriceTick>)->bool)->Result<()> {
+        use opentern_core::price_tick::{PriceTick,PriceSource};
+        let segment=self.segs.last().expect("a segment");
+        let stop=Arc::new(AtomicBool::new(false));
+        let (tx,rx)=crossbeam_channel::bounded(256);
+        let mut threads=Vec::new();
+        for &i in &segment.used {
+            let (sym,provider)=self.legs[i].clone();
+            let (sender,quit,demo)=(tx.clone(),stop.clone(),self.demo);
+            threads.push(std::thread::spawn(move||{
+                let res=crate::alert_prices::stream(&sym,tf,demo,provider.as_ref(),&mut |v|{
+                    !quit.load(Ordering::Relaxed) && v.is_none_or(|tick|sender.send((i,Ok(tick))).is_ok())
+                });
+                if !quit.load(Ordering::Relaxed){let _=sender.send((i,Err(res.err().unwrap_or(Error::Offline))));}
+            }));
+        }
+        drop(tx);
+        let mut last=vec![None::<PriceTick>;self.legs.len()];
+        let mut serial=0;
+        let result=loop{
+            match rx.recv_timeout(Duration::from_millis(250)){
+                Ok((i,Ok(tick)))=>{
+                    let now=crate::provider::now_ms();
+                    if !tick.fresh(now) || last[i].is_some_and(|p| p.exchange_time_ms>tick.exchange_time_ms ||
+                        (p.exchange_time_ms==tick.exchange_time_ms && !matches!((p.sequence,tick.sequence),(Some(a),Some(b)) if b>a))) {if !sink(None){break Ok(());}continue;}
+                    last[i]=Some(tick);
+                    if segment.used.iter().all(|i|last[*i].is_some_and(|p|p.fresh(now))){
+                        let values:Vec<_>=last.iter().map(|p|p.map_or(0.0,|v|v.price)).collect();
+                        let at=segment.used.iter().map(|&i|last[i].unwrap().exchange_time_ms).max().unwrap_or(0);
+                        let mut combined=PriceTick::new(segment.expr.eval(&values),at,PriceSource::DerivedLegs);
+                        serial+=1;combined.sequence=Some(serial);
+                        if !sink(Some(combined)){break Ok(());}
+                    } else if !sink(None){break Ok(());}
+                }
+                Ok((_,Err(e)))=>break Err(e),
+                Err(RecvTimeoutError::Timeout)=>if !sink(None){break Ok(());},
+                Err(RecvTimeoutError::Disconnected)=>break Err(Error::Offline),
+            }
+        };
+        stop.store(true,Ordering::Relaxed);
+        drop(rx);
+        for handle in threads{let _=handle.join();}
+        result
+    }
+
     fn stream(&self, _: &Symbol, tf: Timeframe, sink: &mut dyn FnMut(Live) -> bool) -> Result<()> {
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, rx) = unbounded::<(usize, std::result::Result<Bar, Error>)>();

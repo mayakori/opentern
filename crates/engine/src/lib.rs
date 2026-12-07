@@ -3,6 +3,7 @@
 //! (see `docs/metrics.md` for every formula).
 
 pub mod alerts;
+pub mod price_decision;
 pub mod broker;
 pub mod paper;
 pub mod quant;

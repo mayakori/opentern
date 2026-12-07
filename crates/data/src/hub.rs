@@ -36,6 +36,8 @@ pub enum Request {
         /// US stocks on Yahoo: pre- and after-hours bars too.
         ext: bool,
     },
+    /// A bounded channel dedicated to ordered, timestamped price decisions.
+    OpenPrices { chart:u64, symbol:Symbol, tf:Timeframe, ticks:Sender<crate::alert_prices::Update> },
     /// Load older history for a chart.
     More {
         chart: u64,
@@ -263,6 +265,58 @@ enum Cmd {
     Stop,
 }
 
+/// A price alert uses market observations in exchange order, independently of
+/// chart rendering, cached history, watchlist quotes and replay.
+fn spawn_prices(symbol: Symbol, tf: Timeframe, demo: bool,
+    ticks: Sender<crate::alert_prices::Update>, out: Out) -> Option<Sender<Cmd>> {
+    use crossbeam_channel::{TryRecvError,TrySendError};
+    use std::sync::atomic::{AtomicU64,Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let (commands,rx)=unbounded();
+    std::thread::Builder::new().name(format!("alert-price-{}",symbol.ticker())).spawn(move || {
+        let zone=TimeZone::get(&symbol.timezone).unwrap_or(TimeZone::UTC);
+        let provider = if !demo && opentern_core::calendar::Market::of(&symbol)==opentern_core::calendar::Market::Us
+            && !crate::expr::is_custom(&symbol.id) && !crate::expr::is_expr(&symbol.id) {
+            extended_provider(&symbol).unwrap_or_else(||provider_for(&symbol,false))
+        } else {provider_for(&symbol,demo)};
+        let stopped=||matches!(rx.try_recv(),Ok(Cmd::Stop)|Err(TryRecvError::Disconnected));
+        let mut wait=Duration::from_secs(1);
+        while !stopped() {
+            let mut stream=NEXT.fetch_add(1,Ordering::Relaxed);
+            let mut gap=false;
+            let mut received=false;
+            let mut closed=false;
+            let mut clock=None;
+            let _=crate::alert_prices::stream(&symbol,tf,demo,provider.as_ref(),&mut |sample|{
+                if stopped(){closed=true;return false;}
+                let Some(tick)=sample else{return true};
+                let now=crate::provider::now_ms();
+                if !tick.fresh(now){return true;}
+                let picker=clock.get_or_insert_with(|| {
+                    // Use the regular session opening phase for intraday stock intervals.
+                    let market=opentern_core::calendar::Market::of(&symbol);
+                    let anchor=opentern_core::calendar::session_day(market,tick.exchange_time_ms)
+                        .and_then(|day|opentern_core::bartime::session_on(market,day))
+                        .map(|(time,_)|Bar{time,open:tick.price,high:tick.price,low:tick.price,close:tick.price,volume:0.0});
+                    crate::builder::BarBuilder::new(tf,zone.clone(),anchor)
+                });
+                let wake=ticks.is_empty();
+                let event=crate::alert_prices::Update{tick,stream,bar_time_ms:picker.bucket(tick.exchange_time_ms)};
+                match ticks.try_send(event){
+                    Ok(())=>{received=true;gap=false;if wake {(out.wake)();}}
+                    Err(TrySendError::Full(_))=>{if !gap {stream=NEXT.fetch_add(1,Ordering::Relaxed);gap=true;}}
+                    Err(TrySendError::Disconnected(_))=>{closed=true;return false;}
+                }
+                true
+            });
+            if closed {break;}
+            if received {wait=Duration::from_secs(1);}
+            if !matches!(rx.recv_timeout(wait),Err(crossbeam_channel::RecvTimeoutError::Timeout)){break;}
+            wait=(wait*2).min(Duration::from_secs(30));
+        }
+    }).ok().map(|_|commands)
+}
+
 fn manager(dir: PathBuf, demo: bool, rx: Receiver<Request>, out: Out) {
     let mut sessions: HashMap<u64, Sender<Cmd>> = HashMap::new();
     // What each chart shows, to restart it when keys change.
@@ -279,6 +333,7 @@ fn manager(dir: PathBuf, demo: bool, rx: Receiver<Request>, out: Out) {
             .ok()
             .map(|_| tx)
     };
+    let mut price_sessions: HashMap<u64,(Symbol,Timeframe,Sender<crate::alert_prices::Update>)> = HashMap::new();
     let mut quotes: Option<Sender<Cmd>> = None;
     let (search_tx, search_rx) = unbounded::<(u64, String)>();
     {
@@ -377,6 +432,12 @@ fn manager(dir: PathBuf, demo: bool, rx: Receiver<Request>, out: Out) {
                     });
                 });
             }
+            Request::OpenPrices {chart,symbol,tf,ticks} => {
+                if let Some(tx)=spawn_prices(symbol.clone(),tf,demo,ticks.clone(),out.clone()) {
+                    sessions.insert(chart,tx);
+                    price_sessions.insert(chart,(symbol,tf,ticks));
+                }
+            }
             Request::Open { chart, symbol, tf, ext } => {
                 if let Some(old) = sessions.remove(&chart) {
                     let _ = old.send(Cmd::Stop);
@@ -408,6 +469,7 @@ fn manager(dir: PathBuf, demo: bool, rx: Receiver<Request>, out: Out) {
                     let _ = s.send(Cmd::Stop);
                 }
                 opened.remove(&chart);
+                price_sessions.remove(&chart);
             }
             Request::Quotes { symbols } => {
                 if let Some(q) = quotes.take() {
@@ -435,6 +497,12 @@ fn manager(dir: PathBuf, demo: bool, rx: Receiver<Request>, out: Out) {
                 *creds().write().unwrap_or_else(|e| e.into_inner()) = c;
                 // Charts may now come from another source: restart them.
                 if changed {
+                    for (chart,(symbol,tf,ticks)) in &price_sessions {
+                        if let Some(old)=sessions.remove(chart){let _=old.send(Cmd::Stop);}
+                        if let Some(tx)=spawn_prices(symbol.clone(),*tf,demo,ticks.clone(),out.clone()){
+                            sessions.insert(*chart,tx);
+                        }
+                    }
                     for (chart, (symbol, tf, ext)) in &opened {
                         if let Some(old) = sessions.remove(chart) {
                             let _ = old.send(Cmd::Stop);

@@ -3,6 +3,7 @@
 //! downloaded; the resampler builds any interval from a shorter one.
 
 pub mod alpaca;
+pub mod alert_prices;
 pub mod binance;
 pub mod book;
 pub mod builder;

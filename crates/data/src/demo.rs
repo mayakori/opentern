@@ -146,7 +146,7 @@ impl Provider for Demo {
             bar.high = bar.high.max(price);
             bar.low = bar.low.min(price);
             bar.volume += (rng.next() * 20.0).round();
-            if !sink(Live::Bar(bar)) {
+            if !sink(Live::Bar(bar)) || !sink(Live::Price(opentern_core::price_tick::PriceTick::new(price,now,opentern_core::price_tick::PriceSource::DemoTick))) {
                 return Ok(());
             }
         }

@@ -6,6 +6,7 @@
 //! password live in the OS keychain; the rest in settings.
 
 use crate::app::App;
+use opentern_engine::price_decision::{DecisionTick,PriceCursor,PriceDecision};
 use crate::alert_text::{self, CrossingInk, PriceInk, text_job};
 use opentern_series::Rgba;
 use std::ops::Range;
@@ -121,6 +122,8 @@ pub struct Fired {
     pub level: Option<f64>,
     #[serde(default)]
     pub market_price: Option<f64>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub price_decision: Option<PriceDecision>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) crossing_ink: Option<CrossingInk>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -270,6 +273,7 @@ pub struct Alerts {
     pub log: Vec<Fired>,
     /// Last values fed per alert (only new values are fed).
     fed: HashMap<i64, (f64, f64, i64)>,
+    cursors: HashMap<i64,PriceCursor>,
     /// Script alerts already seen, per alert: (bar time, message).
     seen: HashMap<i64, HashSet<(i64, String)>>,
     tx: Option<Sender<Delivery>>,
@@ -424,6 +428,7 @@ impl Alerts {
             list,
             log,
             fed: HashMap::new(),
+            cursors: HashMap::new(),
             seen: HashMap::new(),
             tx,
             delivery,
@@ -467,6 +472,7 @@ impl Alerts {
         match (self.list.binary_search_by_key(&id, |(a, _)| a.id), alert) {
             (Ok(i), Some(a)) => {
                 let (old, watch) = &mut self.list[i];
+                if *old == a { return; }
                 if old.keep_triggered_line != a.keep_triggered_line || old.triggered_level != a.triggered_level {
                     old.keep_triggered_line = a.keep_triggered_line;
                     old.triggered_level = a.triggered_level;
@@ -480,6 +486,7 @@ impl Alerts {
             (Ok(i), None) => { self.list.remove(i); }
             (Err(_), None) => {}
         }
+        self.cursors.remove(&id);
         self.fed.remove(&id);
         self.seen.remove(&id);
     }
@@ -520,6 +527,30 @@ impl Alerts {
         Ok(inverse)
     }
 
+    /// Only these observations may drive a price or drawing-level alert.
+    pub(crate) fn price_hits(&mut self, symbol:&str, tf:&str, update:opentern_data::alert_prices::Update,
+        now:i64, drawing:impl Fn(&Alert)->Option<Condition>) -> Vec<(usize,PriceDecision)> {
+        let mut fired=Vec::new();
+        if !update.tick.fresh(now) {return fired;}
+        for (i,(alert,watch)) in self.list.iter_mut().enumerate() {
+            if !alert.active || alert.symbol!=symbol || alert.tf!=tf {continue;}
+            let level=match &alert.condition {
+                Condition::Price{value,..}=>*value,
+                Condition::Line{..}=>{
+                    let adjusted=drawing(alert);
+                    let Some(level)=adjusted.as_ref().unwrap_or(&alert.condition).line_price(update.tick.exchange_time_ms) else {continue};
+                    level
+                }
+                _=>continue,
+            };
+            let point=DecisionTick{tick:update.tick,level,bar_time_ms:update.bar_time_ms,stream:update.stream};
+            if let Some(evidence)=self.cursors.entry(alert.id).or_default().observe(watch,alert,point,now) {
+                fired.push((i,evidence));
+            }
+        }
+        fired
+    }
+
     /// Feeds every active alert what it sees now (`probe`) and returns the
     /// ones that fire, with a script's message if it has one. Expired
     /// alerts are switched off and saved.
@@ -541,6 +572,7 @@ impl Alerts {
                 expired.push(i);
                 continue;
             }
+            if matches!(a.condition,Condition::Price{..}|Condition::Line{..}) {continue;}
             match probe(a, &mut self.watcher, now) {
                 Probe::Nothing => {}
                 Probe::Script(raised, forming) => {
@@ -589,10 +621,11 @@ impl Alerts {
 
     /// Fires alert `i`: counts it, logs it, and sends it where it asks.
     /// `price` fills `{{close}}`; a script's own message wins.
-    pub fn fire(&mut self, store: &mut opentern_core::Store, i: usize, price: f64, script_message: String, colors: [Rgba; 2]) -> Fired {
+    pub fn fire(&mut self, store: &mut opentern_core::Store, i: usize, price: f64, script_message: String, colors: [Rgba; 2], decision:Option<PriceDecision>) -> Fired {
         let now = now_ms();
         let (a, watch) = &mut self.list[i];
-        let sample = watch.firing_sample(a.freq);
+        let price=decision.map_or(price,|d|d.current.tick.price);
+        let sample = decision.map(|d|(d.current.tick.price,d.current.level)).or_else(||watch.firing_sample(a.freq));
         let crossing_ink = CrossingInk::at_fire(a, sample, colors);
         a.fired += 1;
         a.last_fired = Some(now);
@@ -652,6 +685,7 @@ impl Alerts {
             generated: Some(generated),
             level: a.triggered_level,
             market_price: price.is_finite().then_some(price),
+            price_decision: decision,
             crossing_ink,
             body_prices,
         };
@@ -967,7 +1001,7 @@ impl App {
             Condition::Plot { uid, .. } | Condition::Script { uid, .. } => {
                 self.chart.studies.iter().any(|s| s.uid == *uid)
             }
-            _ => true,
+            Condition::Price { .. } | Condition::Line { .. } => false,
         }
     }
 
@@ -988,18 +1022,7 @@ impl App {
             bucket(&a.tf, now)
         };
         match &a.condition {
-            Condition::Price { value, .. } => Probe::Values(price, *value, b),
-            Condition::Line { drawing, .. } => {
-                // Follow the drawing if it moved.
-                let cond = match drawing.and_then(|id| self.chart.drawings.iter().find(|d| d.id == id)) {
-                    Some(d) => line_condition(d, opentern_engine::alerts::Op::Crossing).unwrap_or(a.condition.clone()),
-                    None => a.condition.clone(),
-                };
-                match cond.line_price(now) {
-                    Some(l) => Probe::Values(price, l, b),
-                    None => Probe::Nothing,
-                }
-            }
+            Condition::Price { .. } | Condition::Line { .. } => Probe::Nothing,
             Condition::Plot { uid, plot, value, .. } => {
                 let v = self
                     .chart
@@ -1042,6 +1065,7 @@ impl App {
             let _ = hub.send(r);
         });
         let now = now_ms();
+        self.drain_price_alerts();
         let mut probes: HashMap<i64, crate::watcher::Probe> = self
             .alerts
             .list
@@ -1056,21 +1080,33 @@ impl App {
                 None => w.probe(a, now),
             });
         for (i, msg) in fire {
-            if self.alerts.list[i].0.active { self.fire_alert(i, msg); }
+            if self.alerts.list[i].0.active { self.fire_alert(i, msg, None); }
         }
     }
 
-    fn fire_alert(&mut self, i: usize, script_message: String) {
+    pub(crate) fn drain_price_alerts(&mut self) {
+        for (symbol,tf,batch) in self.alerts.watcher.price_batches() {
+            for update in batch {
+                let chart=&self.chart;
+                let hits=self.alerts.price_hits(&symbol,&tf,update,now_ms(),|a|{
+                    if chart.symbol.id==symbol && let Condition::Line{drawing:Some(id),op,..}=&a.condition {
+                        chart.drawings.iter().find(|d|d.id==*id).and_then(|d|line_condition(d,*op))
+                    } else {None}
+                });
+                for (i,decision) in hits {self.fire_alert(i,String::new(),Some(decision));}
+            }
+        }
+    }
+
+    fn fire_alert(&mut self, i: usize, script_message: String, decision:Option<PriceDecision>) {
         let symbol = self.alerts.list[i].0.symbol.clone();
-        let price = self
-            .last_price(&symbol)
-            .or_else(|| self.alerts.watcher.price(&symbol))
-            .unwrap_or(f64::NAN);
+        let price=decision.map(|d|d.current.tick.price).or_else(||self.last_price(&symbol))
+            .or_else(|| self.alerts.watcher.price(&symbol)).unwrap_or(f64::NAN);
         let live = std::iter::once(&self.chart).chain(self.slots.iter().flatten().map(|s| &s.chart))
             .map(|c| (c.symbol.id.as_str(), c.tf, &c.style));
         let saved = self.ws.list.iter().filter_map(|ws| ws.saved.as_ref()).flat_map(alert_text::saved_charts);
         let colors = alert_text::palette(&self.alerts.list[i].0, live.chain(saved));
-        let f = self.alerts.fire(&mut self.store, i, price, script_message, colors);
+        let f = self.alerts.fire(&mut self.store, i, price, script_message, colors, decision);
         let (body, ink) = f.display(false);
         self.notify_firing(&f.name, &body, ink);
         self.egui_ctx.request_repaint();
@@ -1208,6 +1244,9 @@ impl App {
                 p.text(pos2(r.left() + 26.0, y2), Align2::LEFT_CENTER, what, font, t.text2);
                 let (line, c) = match self.alerts.watcher.error(a.id) {
                     Some(e) if a.active => (trm(e).into_owned(), t.warn),
+                    _ if a.active && matches!(a.condition,Condition::Price{..}|Condition::Line{..})
+                        && !self.alerts.cursors.get(&a.id).is_some_and(|c|c.has_fresh_tick(now)) =>
+                        (tr("Waiting for a fresh timestamped price").into(),t.text3),
                     _ => (trf!("{state} · {} · fired {}×", tr(a.freq.name()), a.fired), t.text3),
                 };
                 p.text(
@@ -1322,8 +1361,20 @@ impl App {
                     let line = p.layout_job(job);
                     let clipped = line.elided;
                     p.galley(pos2(r.left() + 10.0, y2 - line.size().y * 0.5), line, t.text2);
-                    if clipped {
-                        resp.on_hover_ui(|ui| { ui.label(text_job(&message, ink.as_ref(), font, t.text2)); });
+                    if clipped || f.price_decision.is_some() {
+                        resp.on_hover_ui(|ui| {
+                            ui.label(text_job(&message, ink.as_ref(), font, t.text2));
+                            if let Some(d)=f.price_decision {
+                                for (label,p) in [("Previous tick",d.previous),("Trigger tick",Some(d.current))] {
+                                    if let Some(p)=p {
+                                        let time=jiff::Timestamp::from_millisecond(p.tick.exchange_time_ms)
+                                            .map(|s|format!("{}.{:03} {}",s.to_zoned(tz.clone()).strftime("%Y-%m-%d %H:%M:%S"),p.tick.exchange_time_ms.rem_euclid(1000),s.to_zoned(tz.clone()).strftime("%Z")))
+                                            .unwrap_or_else(|_|p.tick.exchange_time_ms.to_string());
+                                        ui.label(format!("{}  {} · {} · {:?}",tr(label),num(p.tick.price),time,p.tick.source));
+                                    }
+                                }
+                            }
+                        });
                     }
                 }
             });

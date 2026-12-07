@@ -19,6 +19,7 @@ macro_rules! shortcut {
 
 use crate::i18n::tr;
 mod alerts;
+mod price_replay;
 mod alert_text;
 #[cfg(windows)]
 mod toast_prices;
@@ -93,6 +94,7 @@ OPTIONS:
                         (in its own workspace unless --data-dir is given)
     --daemon            Watch alerts with no window (started by Opentern
                         when it closes, or at login)
+    --replay-alert-ticks FILE   Check timestamped Binance records offline (--data-dir must be a new directory)
     --licenses          Print the licenses of the libraries, fonts and icons it includes
     -V, --version       Print version
     -h, --help          Print this help
@@ -118,6 +120,7 @@ fn main() -> eframe::Result<()> {
     let mut data_dir: Option<PathBuf> = None;
     let mut demo = std::env::var_os("OPENTERN_DEMO").is_some();
     let mut daemon = false;
+    let mut replay_file:Option<PathBuf>=None;
     while let Some(a) = args.next() {
         match a.as_str() {
             "-h" | "--help" => {
@@ -135,6 +138,10 @@ fn main() -> eframe::Result<()> {
             "--data-dir" => data_dir = args.next().map(PathBuf::from),
             "--demo" => demo = true,
             "--daemon" => daemon = true,
+            "--replay-alert-ticks" => {
+                let Some(path)=args.next() else {eprintln!("Missing replay fixture");std::process::exit(2)};
+                replay_file=Some(PathBuf::from(path));
+            }
             "--alert-history" => instance::request_history(),
             other => {
                 eprintln!("opentern: unknown option {other} (try --help)");
@@ -143,6 +150,11 @@ fn main() -> eframe::Result<()> {
         }
     }
 
+    if let Some(input)=replay_file {
+        let Some(output)=data_dir.as_deref() else {eprintln!("Supply a new --data-dir for this offline replay");std::process::exit(2)};
+        if let Err(e)=price_replay::run(&input,output){eprintln!("Replay failed: {e}");std::process::exit(1);}
+        return Ok(());
+    }
     // A custom workspace keeps its window and UI state with it, so a test
     // instance never touches the real app's saved state.
     // Demo mode gets a workspace of its own, so made-up prices never mix

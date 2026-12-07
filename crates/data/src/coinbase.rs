@@ -150,15 +150,16 @@ impl Provider for Coinbase {
         provider::send_text(&mut ws, &sub.to_string())?;
         let mut alive = provider::Alive::default();
         loop {
-            let item = provider::read_text(&mut ws, &mut alive)?
-                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-                .and_then(|v| parse_match(&v))
-                .map(|(t, p, s)| Live::Bar(builder.trade(t, p, s)))
-                .unwrap_or(Live::Idle);
-            if !sink(item) {
-                let _ = ws.close(None);
-                return Ok(());
-            }
+            let trade=provider::read_text(&mut ws,&mut alive)?
+                .and_then(|text|serde_json::from_str::<serde_json::Value>(&text).ok())
+                .filter(|v| v["product_id"]==product(sym))
+                .and_then(|v| parse_match(&v).map(|trade|(trade,v["type"]=="match",v["trade_id"].as_i64())));
+            let go=if let Some(((t,p,size),live,seq))=trade {
+                let mut tick=opentern_core::price_tick::PriceTick::new(p,t,opentern_core::price_tick::PriceSource::CoinbaseMatch);
+                tick.sequence=seq;
+                sink(Live::Bar(builder.trade(t,p,size))) && (!live || sink(Live::Price(tick)))
+            } else {sink(Live::Idle)};
+            if !go {let _=ws.close(None);return Ok(());}
         }
     }
 }

@@ -1494,6 +1494,8 @@ impl Chart {
     /// Ignored once that bar's period is over (the quote may belong to the
     /// next one).
     pub fn take_quote(&mut self, price: f64, now_ms: i64) {
+        if self.symbol.exchange()=="BINANCE" {return;}
+
         let Some(&last) = self.raw.last() else { return };
         let span = self.tf.millis().unwrap_or(31 * 86_400_000);
         if self.replaying() || !price.is_finite() || price <= 0.0 || last.close == price || now_ms >= last.time + span {

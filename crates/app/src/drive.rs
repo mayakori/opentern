@@ -2134,9 +2134,7 @@ mod tests {
             freq: Freq::OncePerBar,
             ..Alert::default()
         });
-        for _ in 0..3 {
-            d.frame(vec![]);
-        }
+        d.wait(|a|a.alerts.log.len()==1);
         assert_eq!(d.app.alerts.log.len(), 1);
         assert_eq!(d.app.alerts.log[0].name, "Above");
         assert!(!d.app.alerts.list[0].0.active, "only once: off after firing");
@@ -2801,8 +2799,13 @@ mod formula_tests {
         d.app.demo = false;
         let now = jiff::Timestamp::now().as_millisecond();
         let p = d.app.chart.last_price().unwrap() * 1.01;
-        d.app.chart.take_quote(p, now);
-        assert_eq!(d.app.chart.last_price(), Some(p));
+        let original=d.app.chart.last_price();
+        d.app.chart.take_quote(p,now);
+        assert_eq!(d.app.chart.last_price(),original,"an unstamped quote cannot overwrite a Binance candle");
+        let mut bar=*d.app.chart.bars.last().unwrap();
+        bar.close=p;
+        d.app.chart.apply(opentern_data::Event::Tick{chart:d.app.chart.id,bar});
+        assert_eq!(d.app.chart.last_price(),Some(p));
         d.frame(vec![]);
         assert_eq!(d.app.quotes[&id].0, p);
         // A quote after the bar's period is over stays out of it.
@@ -3613,6 +3616,7 @@ mod formula_tests {
             message: "Check the volume".into(),
             level: None,
             market_price: None,
+            price_decision: None,
             crossing_ink: None,
             generated: None,
             body_prices: Vec::new(),

@@ -187,12 +187,22 @@ pub fn run(dir: PathBuf, demo: bool) -> i32 {
             break;
         }
         alerts.watcher.sync(active.iter(), &|r| hub.send(r));
+        for (symbol,tf,batch) in alerts.watcher.price_batches() {
+            for update in batch {
+                for (i,decision) in alerts.price_hits(&symbol,&tf,update,crate::alerts::now_ms(),|_|None) {
+                    let colors=crate::alert_text::background_colors(layout.as_ref(),&alerts.list[i].0);
+                    alerts.fire(&mut store,i,decision.current.tick.price,String::new(),colors,Some(decision));
+                    fired_away+=1;
+                    let _=store.set_value(FIRED_AWAY,&fired_away.to_string());
+                }
+            }
+        }
         let fire = alerts.evaluate(&mut store, |a, w, now| w.probe(a, now));
         for (i, msg) in fire {
             if !alerts.list[i].0.active { continue; }
             let price = alerts.watcher.price(&alerts.list[i].0.symbol).unwrap_or(f64::NAN);
             let colors = crate::alert_text::background_colors(layout.as_ref(), &alerts.list[i].0);
-            alerts.fire(&mut store, i, price, msg, colors);
+            alerts.fire(&mut store, i, price, msg, colors,None);
             fired_away += 1;
             let _ = store.set_value(FIRED_AWAY, &fired_away.to_string());
         }

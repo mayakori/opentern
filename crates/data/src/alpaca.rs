@@ -182,7 +182,7 @@ impl Provider for Alpaca {
         let mut alive = provider::Alive::default();
         loop {
             let msg = provider::read_text(&mut ws, &mut alive)?;
-            let v = msg.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
+            let mut v = msg.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
             if let Some(v) = &v
                 && let Some(err) = v.as_array().and_then(|a| a.iter().find(|m| m["T"] == "error"))
             {
@@ -190,6 +190,9 @@ impl Provider for Alpaca {
                     "Alpaca: {}",
                     err["msg"].as_str().unwrap_or("stream error")
                 )));
+            }
+            if let Some(rows)=v.as_mut().and_then(|v|v.as_array_mut()){
+                rows.retain(|m|m["S"].as_str()==Some(sym.ticker()));
             }
             let trades = v.as_ref().map(parse_trades).unwrap_or_default();
             let mut go = true;
@@ -201,6 +204,7 @@ impl Provider for Alpaca {
                     continue;
                 }
                 go &= sink(Live::Bar(builder.trade(t, p, s)));
+                if go { go=sink(Live::Price(opentern_core::price_tick::PriceTick::new(p,t,opentern_core::price_tick::PriceSource::AlpacaTrade))); }
             }
             if !go {
                 let _ = ws.close(None);

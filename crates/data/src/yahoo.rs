@@ -767,6 +767,17 @@ impl Provider for Yahoo {
             if poll_due(market, last_poll, now) {
                 last_poll = now;
                 let (mut bars, meta) = self.since_with_meta(sym, tf, since)?;
+                if meta["symbol"].as_str().is_some_and(|s|s.eq_ignore_ascii_case(&ticker(&sym.id))) {
+                    let mut points=Vec::new();
+                    for prefix in ["regularMarket","preMarket","postMarket"]{
+                        if prefix!="regularMarket" && !self.prepost {continue;}
+                        let t=meta[format!("{prefix}Time")].as_i64().and_then(provider::secs_ms);
+                        let p=meta[format!("{prefix}Price")].as_f64();
+                        if let (Some(t),Some(p))=(t,p){ points.push((t,p)); }
+                    }
+                    if let Some((t,p))=points.into_iter().max_by_key(|(t,_)|*t)
+                        && !sink(Live::Price(opentern_core::price_tick::PriceTick::new(p,t,opentern_core::price_tick::PriceSource::YahooQuote))) {return Ok(());}
+                }
                 // A bar started from Yahoo's live point (`fold_now_point`)
                 // keeps its open, high and low from the polls before.
                 if let (Some(b), Some(f)) = (bars.last_mut(), forming) {

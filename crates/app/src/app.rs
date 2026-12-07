@@ -643,6 +643,7 @@ impl App {
                         message: message.into(),
                         level: None,
                         market_price: None,
+                        price_decision: None,
                         crossing_ink: None,
                         generated: None,
                         body_prices: Vec::new(),
@@ -2861,6 +2862,10 @@ impl App {
 }
 
 impl eframe::App for App {
+    fn logic(&mut self, _ctx:&egui::Context, _frame:&mut eframe::Frame) {
+        // eframe can skip painting a minimized window; keep live price alerts processing.
+        self.drain_price_alerts();
+    }
     /// `OPENTERN_STILL_NOINPUT=1` (screenshots): mouse and keyboard are
     /// ignored, so a resting pointer leaves no crosshair and keys typed
     /// elsewhere while the window has focus never reach it.
