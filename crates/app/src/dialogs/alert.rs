@@ -60,7 +60,7 @@ impl App {
 
     /// A new price alert at `price` (the "+" by the price scale).
     pub(crate) fn open_alert_at(&mut self, price: f64) {
-        self.alert_dialog(None, Some(price), false);
+        self.alert_dialog(None, Some(price), true);
     }
 
     /// A keyboard-opened form starts on Create so Enter activates the same button.
