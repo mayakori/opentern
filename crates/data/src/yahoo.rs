@@ -20,9 +20,9 @@ const POLL: i64 = 10_000;
 const POLL_SHUT: i64 = 300_000;
 
 /// A bar started from Yahoo's live point, polled again: it keeps the
-/// open, high and low it had, until Yahoo's own bar (with volume) comes.
-fn keep_forming(b: &mut Bar, before: Bar) {
-    if b.time == before.time && b.volume == 0.0 && before.volume == 0.0 {
+/// open, high and low until Yahoo supplies the bucket's OHLC, even at zero volume.
+fn keep_forming(b: &mut Bar, before: Bar, provisional: Option<i64>) {
+    if provisional == Some(b.time) && b.time == before.time {
         b.open = before.open;
         b.high = b.high.max(before.high);
         b.low = b.low.min(before.low);
@@ -36,6 +36,12 @@ fn poll_due(m: opentern_core::calendar::Market, at: i64, now: i64) -> bool {
     use opentern_core::calendar::{closed_between, near_trading};
     let age = now - at;
     age >= POLL_SHUT || (age >= POLL && (near_trading(m, now) || closed_between(m, at, now)))
+}
+
+struct ChartReply {
+    bars: Vec<Bar>,
+    meta: serde_json::Value,
+    provisional: Option<i64>,
 }
 
 pub struct Yahoo {
@@ -253,19 +259,55 @@ fn trim_bad_prints(bars: &mut [Bar]) {
     }
 }
 
-fn fold_now_point(bars: &mut Vec<Bar>, meta: &serde_json::Value, step: i64, prepost: bool) {
-    let n = bars.len();
-    if n < 2 {
-        return;
-    }
-    let (p, prev) = (bars[n - 1], bars[n - 2]);
-    let now = meta["regularMarketTime"].as_i64().and_then(provider::secs_ms);
-    let flat = p.open == p.high && p.high == p.low && p.low == p.close && p.volume == 0.0;
-    if !flat || now != Some(p.time) {
-        return;
+pub(crate) fn legacy_ext_point(b: &Bar) -> bool {
+    b.time % 60_000 != 0 && b.volume == 0.0 && b.open == b.high && b.high == b.low && b.low == b.close
+}
+
+/// Returns the bucket only when its OHLC consists entirely of the trailing quote.
+fn fold_now_point(bars: &mut Vec<Bar>, meta: &serde_json::Value, step: i64, prepost: bool) -> Option<i64> {
+    let p = *bars.last()?;
+    if !(p.open == p.high && p.high == p.low && p.low == p.close && p.volume == 0.0) {
+        return None;
     }
     let period = &meta["currentTradingPeriod"];
     let edge = |k: &str, e: &str| period[k][e].as_i64().and_then(provider::secs_ms);
+    // In extended hours regularMarketTime still belongs to the last regular
+    // session. Yahoo timestamps the trailing live point at the trade's second.
+    // Never infer a point from zero volume alone: completed EXT bars also have zero volume.
+    let extended_start = ["pre", "post"].into_iter().find_map(|session| {
+        let start = edge(session, "start")?;
+        let end = edge(session, "end")?;
+        (start..end).contains(&p.time).then_some(start)
+    });
+    // A minute grid is unambiguous even when Yahoo omits the session bounds.
+    let minute_fallback = step == 60_000
+        && p.time % 60_000 != 0
+        && meta["regularMarketTime"].as_i64().and_then(provider::secs_ms) != Some(p.time);
+    if prepost && let Some(start) = extended_start.or(minute_fallback.then_some(0)) {
+        let bucket = start + (p.time - start) / step * step;
+        if bucket == p.time {
+            return None;
+        }
+        bars.pop();
+        if let Some(last) = bars.last_mut()
+            && last.time == bucket
+        {
+            last.high = last.high.max(p.close);
+            last.low = last.low.min(p.close);
+            last.close = p.close;
+            return None;
+        }
+        if bars.last().is_none_or(|last| last.time < bucket) {
+            bars.push(Bar { time: bucket, ..p });
+            return Some(bucket);
+        }
+        return None;
+    }
+    let now = meta["regularMarketTime"].as_i64().and_then(provider::secs_ms);
+    if bars.len() < 2 || now != Some(p.time) {
+        return None;
+    }
+    let prev = bars[bars.len() - 2];
     let (from, to) = if prepost {
         (edge("pre", "start"), edge("post", "end"))
     } else {
@@ -290,7 +332,7 @@ fn fold_now_point(bars: &mut Vec<Bar>, meta: &serde_json::Value, step: i64, prep
             close: p.close,
             volume: 0.0,
         });
-        return;
+        return Some(time);
     }
     if joins {
         let last = bars.last_mut().expect("two bars");
@@ -298,6 +340,7 @@ fn fold_now_point(bars: &mut Vec<Bar>, meta: &serde_json::Value, step: i64, prep
         last.high = last.high.max(p.close);
         last.low = last.low.min(p.close);
     }
+    None
 }
 
 /// Last price and previous close from a few daily bars. The previous close
@@ -577,7 +620,7 @@ impl Yahoo {
         Ok(parse_events(&provider::get_json(&self.agent, &url)?))
     }
 
-    fn chart(&self, sym: &Symbol, tf: Timeframe, range: &str) -> Result<(Vec<Bar>, serde_json::Value)> {
+    fn chart(&self, sym: &Symbol, tf: Timeframe, range: &str) -> Result<ChartReply> {
         // Weeks and months are built from the daily bars. Yahoo's own end
         // the current week (month) at yesterday and send today as a bar of
         // its own (NVDA, 12 Nov 2026: a week of 9 Nov closing at 173.73 and
@@ -586,7 +629,7 @@ impl Yahoo {
         if !tf.is_intraday() && tf.unit != opentern_core::Unit::Day {
             let day = Timeframe::parse("1D").ok_or_else(|| Error::Bad("No daily interval".into()))?;
             let whole = range == "max";
-            let (daily, meta) = self.chart(sym, day, if whole { "max" } else { "2y" })?;
+            let ChartReply { bars: daily, meta, .. } = self.chart(sym, day, if whole { "max" } else { "2y" })?;
             // Daily bars are dated at UTC midnight, which is how weeks and
             // months are bucketed.
             let mut out = crate::resample::resample(&daily, tf, &jiff::tz::TimeZone::UTC);
@@ -594,7 +637,11 @@ impl Yahoo {
             if !whole && !out.is_empty() {
                 out.remove(0);
             }
-            return Ok((out, meta));
+            return Ok(ChartReply {
+                bars: out,
+                meta,
+                provisional: None,
+            });
         }
         let (iv, _) = interval(tf).ok_or_else(|| Error::Bad(format!("Yahoo has no {} bars", tf.label())))?;
         // `range=max` quietly switches to 3-month bars, so ask for the whole
@@ -611,8 +658,9 @@ impl Yahoo {
         );
         let v = provider::get_json(&self.agent, &url)?;
         let (mut bars, meta) = parse_chart(&v, !tf.is_intraday())?;
+        let mut provisional = None;
         if let Some(step) = tf.millis().filter(|_| tf.is_intraday()) {
-            fold_now_point(&mut bars, &meta, step, self.prepost);
+            provisional = fold_now_point(&mut bars, &meta, step, self.prepost);
             if self.prepost {
                 trim_bad_prints(&mut bars);
             } else {
@@ -643,19 +691,24 @@ impl Yahoo {
         {
             return Err(Error::Bad(format!("Yahoo sent {g} bars instead of {iv}.")));
         }
-        Ok((bars, meta))
+        Ok(ChartReply {
+            bars,
+            meta,
+            provisional,
+        })
     }
 
     /// Bars from `start` and the reply's `meta` (the live quote).
-    fn since_with_meta(&self, sym: &Symbol, tf: Timeframe, start: i64) -> Result<(Vec<Bar>, serde_json::Value)> {
+    fn since_with_meta(&self, sym: &Symbol, tf: Timeframe, start: i64) -> Result<ChartReply> {
         let age = provider::now_ms() - start;
         let range = match age / 86_400_000 {
             0..=4 if tf.is_intraday() => "5d",
             0..=25 => "1mo",
             _ => interval(tf).map(|(_, r)| r).unwrap_or("max"),
         };
-        let (bars, meta) = self.chart(sym, tf, range)?;
-        Ok((bars.into_iter().filter(|b| b.time >= start).collect(), meta))
+        let mut reply = self.chart(sym, tf, range)?;
+        reply.bars.retain(|b| b.time >= start);
+        Ok(reply)
     }
 
     /// Searches Yahoo for stocks, funds, indices and currencies.
@@ -711,7 +764,7 @@ impl Yahoo {
     pub fn b3_listing(&self, ticker: &str) -> Option<Symbol> {
         let sym = opentern_core::b3::symbol(ticker, "", AssetKind::Stock);
         let day = Timeframe::parse("1D")?;
-        let (_, meta) = self.chart(&sym, day, "5d").ok()?;
+        let meta = self.chart(&sym, day, "5d").ok()?.meta;
         let name = meta["longName"]
             .as_str()
             .or(meta["shortName"].as_str())
@@ -727,7 +780,7 @@ impl Yahoo {
     /// Last price and previous close.
     pub fn quote(&self, sym: &Symbol) -> Result<(f64, f64)> {
         let day = Timeframe::parse("1D").ok_or_else(|| Error::Bad("No daily interval".into()))?;
-        let (bars, meta) = self.chart(sym, day, "5d")?;
+        let ChartReply { bars, meta, .. } = self.chart(sym, day, "5d")?;
         quote_from(&bars, &meta, indian(sym))
     }
 }
@@ -744,11 +797,11 @@ impl Provider for Yahoo {
     /// so there's no point holding any of it back.
     fn latest(&self, sym: &Symbol, tf: Timeframe, _n: usize) -> Result<Vec<Bar>> {
         let (_, range) = interval(tf).ok_or_else(|| Error::Bad(format!("Yahoo has no {} bars", tf.label())))?;
-        Ok(self.chart(sym, tf, range)?.0)
+        Ok(self.chart(sym, tf, range)?.bars)
     }
 
     fn since(&self, sym: &Symbol, tf: Timeframe, start: i64) -> Result<Vec<Bar>> {
-        Ok(self.since_with_meta(sym, tf, start)?.0)
+        Ok(self.since_with_meta(sym, tf, start)?.bars)
     }
 
     /// Yahoo only serves its fixed range per interval, all at once.
@@ -766,7 +819,11 @@ impl Provider for Yahoo {
             let now = provider::now_ms();
             if poll_due(market, last_poll, now) {
                 last_poll = now;
-                let (mut bars, meta) = self.since_with_meta(sym, tf, since)?;
+                let ChartReply {
+                    mut bars,
+                    meta,
+                    provisional,
+                } = self.since_with_meta(sym, tf, since)?;
                 if meta["symbol"]
                     .as_str()
                     .is_some_and(|s| s.eq_ignore_ascii_case(&ticker(&sym.id)))
@@ -795,9 +852,9 @@ impl Provider for Yahoo {
                 // A bar started from Yahoo's live point (`fold_now_point`)
                 // keeps its open, high and low from the polls before.
                 if let (Some(b), Some(f)) = (bars.last_mut(), forming) {
-                    keep_forming(b, f);
+                    keep_forming(b, f, provisional);
                 }
-                forming = bars.last().copied().filter(|b| b.volume == 0.0);
+                forming = bars.last().copied().or(forming);
                 let newest = bars.last().copied();
                 for b in bars {
                     since = b.time;
@@ -1110,16 +1167,109 @@ mod tests {
         };
         let first = bar(60_000, 10.0, 10.0, 10.0, 10.0, 0.0);
         let mut next = bar(60_000, 9.5, 9.5, 9.5, 9.5, 0.0);
-        keep_forming(&mut next, first);
+        keep_forming(&mut next, first, Some(60_000));
         assert_eq!(next, bar(60_000, 10.0, 10.0, 9.5, 9.5, 0.0));
         // Yahoo's own bar replaces it whole.
         let mut real = bar(60_000, 9.9, 10.2, 9.4, 9.6, 500.0);
-        keep_forming(&mut real, next);
+        keep_forming(&mut real, next, None);
         assert_eq!(real, bar(60_000, 9.9, 10.2, 9.4, 9.6, 500.0));
         // A new minute starts fresh.
         let mut later = bar(120_000, 9.7, 9.7, 9.7, 9.7, 0.0);
-        keep_forming(&mut later, next);
+        keep_forming(&mut later, next, Some(120_000));
         assert_eq!(later.open, 9.7);
+    }
+
+    #[test]
+    fn soxl_premarket_points_use_the_minute_grid_and_the_completed_bar_wins() {
+        // 2026-12-07 05:05 ET: regularMarketTime still refers to Friday.
+        let t = 1_796_637_900_000;
+        let meta = serde_json::json!({"regularMarketTime": 1796418000, "currentTradingPeriod": {
+            "pre":{"start":1796634000,"end":1796653800},
+            "regular":{"start":1796653800,"end":1796677200},
+            "post":{"start":1796677200,"end":1796691600}}});
+        let point = |time, price| Bar {
+            time,
+            open: price,
+            high: price,
+            low: price,
+            close: price,
+            volume: 0.0,
+        };
+        let prev = Bar {
+            time: t - 60_000,
+            open: 35.8405,
+            high: 35.85,
+            low: 35.7201,
+            close: 35.7204,
+            volume: 0.0,
+        };
+        let mut first = vec![prev, point(t + 8_000, 35.64)];
+        fold_now_point(&mut first, &meta, 60_000, true);
+        assert_eq!(first[1].time, t, "seconds must not become separate minute candles");
+        let mut next = vec![prev, point(t + 58_000, 35.74)];
+        let mark = fold_now_point(&mut next, &meta, 60_000, true);
+        keep_forming(&mut next[1], first[1], mark);
+        assert_eq!(
+            next[1],
+            Bar {
+                time: t,
+                open: 35.64,
+                high: 35.74,
+                low: 35.64,
+                close: 35.74,
+                volume: 0.0
+            }
+        );
+        let confirmed = Bar {
+            time: t,
+            open: 35.73,
+            high: 35.76,
+            low: 35.62,
+            close: 35.74,
+            volume: 0.0,
+        };
+        let mut complete = confirmed;
+        keep_forming(&mut complete, next[1], None);
+        assert_eq!(complete, confirmed, "zero volume is normal for Yahoo premarket OHLC");
+    }
+
+    #[test]
+    fn extended_quotes_respect_session_boundaries_and_keep_authoritative_ohlc() {
+        let start = 1_796_637_600_000;
+        let meta = serde_json::json!({"currentTradingPeriod":{
+            "post":{"start":start/1000,"end":start/1000+7200}}});
+        let point = |time, price| Bar {
+            time,
+            open: price,
+            high: price,
+            low: price,
+            close: price,
+            volume: 0.0,
+        };
+        let mut b = vec![point(start + 27_000, 36.1)];
+        assert_eq!(fold_now_point(&mut b, &meta, 300_000, true), Some(start));
+        let real = Bar {
+            time: start,
+            open: 36.0,
+            high: 36.4,
+            low: 35.8,
+            close: 36.2,
+            volume: 0.0,
+        };
+        let mut b = vec![real, point(start + 150_000, 36.35)];
+        assert_eq!(fold_now_point(&mut b, &meta, 300_000, true), None);
+        assert_eq!(b, vec![Bar { close: 36.35, ..real }]);
+        let mut gap = vec![real, point(start + 905_000, 35.4)];
+        assert_eq!(fold_now_point(&mut gap, &meta, 300_000, true), Some(start + 900_000));
+        assert_eq!(gap.len(), 2, "no invented candles during a gap");
+        let mut official = vec![point(start + 300_000, 35.0)];
+        assert_eq!(fold_now_point(&mut official, &meta, 300_000, true), None);
+        assert_eq!(official, vec![point(start + 300_000, 35.0)]);
+        let mut one = vec![point(start + 46_000, 35.0)];
+        assert_eq!(
+            fold_now_point(&mut one, &serde_json::json!({}), 60_000, true),
+            Some(start)
+        );
     }
 
     #[test]

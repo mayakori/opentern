@@ -245,6 +245,40 @@ impl Cache {
         Ok(())
     }
 
+    /// Older Yahoo extended-hours caches may contain several zero-volume price
+    /// samples for one candle, each keyed by the quote's second.
+    pub(crate) fn has_off_minute_points(&self, sym: &str, tf: Timeframe) -> Result<bool> {
+        self.conn
+            .prepare_cached(
+                "SELECT 1 FROM bars WHERE sym=?1 AND tf=?2 AND t % 60000 <> 0
+             AND v=0 AND o=h AND h=l AND l=c LIMIT 1",
+            )?
+            .exists(params![sym, tf.label()])
+    }
+
+    /// Replace legacy samples only in buckets for which the provider returned a
+    /// proper bar. Saving official OHLC and deleting its surplus points are atomic.
+    pub(crate) fn repair_ext_points(&self, sym: &str, tf: Timeframe, bars: &[Bar]) -> Result<()> {
+        let Some(step) = tf.millis().filter(|step| *step >= 60_000 && tf.is_intraday()) else {
+            return Ok(());
+        };
+        let tx = self.conn.unchecked_transaction()?;
+        {
+            let mut remove = tx.prepare_cached(
+                "DELETE FROM bars WHERE sym=?1 AND tf=?2 AND t>?3 AND t<?4 AND t % 60000 <> 0
+                 AND v=0 AND o=h AND h=l AND l=c",
+            )?;
+            let mut save =
+                tx.prepare_cached("INSERT OR REPLACE INTO bars (sym,tf,t,o,h,l,c,v) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)")?;
+            let label = tf.label();
+            for b in bars.iter().filter(|b| b.time % 60_000 == 0) {
+                remove.execute(params![sym, label, b.time, b.time + step])?;
+                save.execute(params![sym, label, b.time, b.open, b.high, b.low, b.close, b.volume])?;
+            }
+        }
+        tx.commit()
+    }
+
     /// The newest `limit` bars, oldest first.
     pub fn last(&self, sym: &str, tf: Timeframe, limit: usize) -> Result<Vec<Bar>> {
         let mut q = self
@@ -425,6 +459,46 @@ mod tests {
         assert_eq!(n("NASDAQ:AAPL"), 1, "the pre-market bar is gone");
         assert_eq!(n("NASDAQ:AAPL#ext"), 0, "extended series fetched again, trimmed");
         assert_eq!(n("BINANCE:BTCUSDT"), 2);
+    }
+
+    #[test]
+    fn ext_repair_keeps_other_series_and_restores_only_provider_covered_minutes() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Cache::open(dir.path()).unwrap();
+        let tf = Timeframe::parse("1m").unwrap();
+        let sym = "AMEX:SOXL#ext";
+        let t = 1_796_637_900_000;
+        let flat = |time, price| Bar {
+            time,
+            open: price,
+            high: price,
+            low: price,
+            close: price,
+            volume: 0.0,
+        };
+        let rows = [
+            flat(t - 54_000, 35.8),
+            flat(t + 8_000, 35.64),
+            flat(t + 47_000, 35.7495),
+        ];
+        c.save(sym, tf, &rows).unwrap();
+        c.save("NYSE:OTHER#ext", tf, &rows).unwrap();
+        assert!(c.has_off_minute_points(sym, tf).unwrap());
+        c.repair_ext_points(sym, tf, &[]).unwrap();
+        assert_eq!(c.last(sym, tf, 10).unwrap(), rows);
+        let confirmed = Bar {
+            time: t,
+            open: 35.73,
+            high: 35.76,
+            low: 35.62,
+            close: 35.74,
+            volume: 0.0,
+        };
+        for _ in 0..2 {
+            c.repair_ext_points(sym, tf, &[confirmed]).unwrap();
+            assert_eq!(c.last(sym, tf, 10).unwrap(), [rows[0], confirmed]);
+        }
+        assert_eq!(c.last("NYSE:OTHER#ext", tf, 10).unwrap(), rows);
     }
 
     #[test]

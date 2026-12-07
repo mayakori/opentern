@@ -1289,12 +1289,36 @@ impl Session {
     /// missing tail from the network.
     fn load(&mut self) -> Result<(), Error> {
         let wanted = self.wanted();
+        let yahoo_ext = self.cache_id.ends_with("#ext") && self.base.is_intraday() && yahoo_routed(&self.symbol);
         if self.bars.is_empty() {
             if let Some(c) = &self.cache {
                 self.bars = c.last(&self.cache_id, self.base, wanted).unwrap_or_default();
+                if yahoo_ext {
+                    self.bars.retain(|b| !crate::yahoo::legacy_ext_point(b));
+                }
             }
             if !self.bars.is_empty() {
                 self.publish();
+            }
+        }
+        if yahoo_ext
+            && let Some(cache) = &self.cache
+            && cache.has_off_minute_points(&self.cache_id, self.base).unwrap_or(false)
+        {
+            let fresh = self.provider.latest(&self.symbol, self.base, wanted)?;
+            if !fresh.is_empty() {
+                cache
+                    .repair_ext_points(&self.cache_id, self.base, &fresh)
+                    .map_err(|e| Error::Bad(format!("Bar cache: {e}")))?;
+                // Read the repaired rows back; merely upserting the fresh bars would
+                // leave the old second-stamped entries in the in-memory series.
+                let limit = wanted.max(self.bars.len()).max(fresh.len());
+                self.bars = cache
+                    .last(&self.cache_id, self.base, limit)
+                    .map_err(|e| Error::Bad(format!("Bar cache: {e}")))?;
+                self.bars.retain(|b| !crate::yahoo::legacy_ext_point(b));
+                self.publish();
+                return Ok(());
             }
         }
         let fresh = match self.bars.last() {
