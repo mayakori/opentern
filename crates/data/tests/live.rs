@@ -1434,3 +1434,75 @@ fn yahoo_charts_poll_every_ten_seconds() {
         );
     }
 }
+
+/// The watchlist must receive Treasury's observations even before anyone opens a chart.
+#[test]
+#[ignore]
+fn treasury_2y_watchlist_and_chart() {
+    let sym = opentern_core::treasury_2y();
+    let tmp = tempfile::tempdir().unwrap();
+    let hub = Hub::start(tmp.path().into(), false, Arc::new(|| {}));
+    hub.send(Request::Quotes {
+        symbols: vec![sym.clone()],
+    });
+    let until = Instant::now() + Duration::from_secs(45);
+    let quote = loop {
+        if let Some(q) = hub.poll().into_iter().find_map(|e| match e {
+            Event::Quote { id, last, prev } if id == sym.id => Some((last, prev)),
+            _ => None,
+        }) {
+            break q;
+        }
+        assert!(Instant::now() < until, "no watchlist quote");
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    let date = opentern_data::treasury::latest_observation().unwrap();
+    println!(
+        "watchlist {} {} latest {:.2}% previous {:.2}%",
+        sym.id,
+        jiff::Timestamp::from_millisecond(date).unwrap(),
+        quote.0,
+        quote.1
+    );
+    hub.send(Request::Open {
+        chart: 1,
+        symbol: sym.clone(),
+        tf: Timeframe::parse("1D").unwrap(),
+        ext: false,
+    });
+    let until = Instant::now() + Duration::from_secs(60);
+    loop {
+        for ev in hub.poll() {
+            match ev {
+                Event::Bars { chart: 1, bars, .. } if bars.len() >= 2 => {
+                    let last = bars.last().unwrap();
+                    assert!(bars.len() > 1000);
+                    assert!(bars.windows(2).all(|w| w[0].time < w[1].time));
+                    assert!(bars.iter().all(|b| b.time.rem_euclid(86_400_000) == 0
+                        && b.open == b.close
+                        && b.low == b.high
+                        && b.high == b.open
+                        && b.volume == 0.));
+                    assert_eq!(
+                        (last.time, last.close, bars[bars.len() - 2].close),
+                        (date, quote.0, quote.1)
+                    );
+                    println!(
+                        "daily chart {} bars, first {}, latest {}",
+                        bars.len(),
+                        jiff::Timestamp::from_millisecond(bars[0].time).unwrap(),
+                        jiff::Timestamp::from_millisecond(last.time).unwrap()
+                    );
+                    return;
+                }
+                Event::Status {
+                    status: Status::Error(e),
+                    ..
+                } => panic!("{e}"),
+                _ => {}
+            }
+        }
+        assert!(Instant::now() < until, "no daily chart series");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}

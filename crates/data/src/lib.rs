@@ -28,6 +28,7 @@ pub mod okx;
 pub mod overview;
 pub mod provider;
 pub mod resample;
+pub mod treasury;
 pub mod upstox;
 pub mod yahoo;
 

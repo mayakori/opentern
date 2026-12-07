@@ -165,6 +165,16 @@ a pair with fewer.
   `Market::of` checks ids for `TVC:` ones. Icons: flags
   (`assets/flags/`, flag-icons MIT, `logos::flag_of`) for non-US/India
   indices, yields and DXY; badges for the rest.
+- **US two-year Treasury yield** (`UST:US02Y`, `data/src/treasury.rs`).
+  The official [Daily Treasury Rates](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve)
+  CSV's `Date` and `2 Yr` columns provide the effective date and constant-maturity par yield in percent.
+  The watchlist reads the last two reported days. Charts add the annual archives and the
+  consolidated 1990–2023 archive as needed. Current-month observations supersede archival
+  copies. Requests share per-file caches. The current month refreshes every 30 minutes,
+  the latest year's archive every six hours, and failures retry after five minutes.
+  A point lies at UTC midnight of the observation date. O=H=L=C, no volume or intraday bars.
+  Weeks and months aggregate the daily points. Run the ignored live test
+  `treasury_2y_watchlist_and_chart` to check both feeds.
 - **The Fed funds rate** (`NYFED:EFFR`, Nov 2026, `nyfed.rs`): the New York
   Fed's markets API, keyless. `…/effr/search.json?startDate=2000-07-01&endDate=…`
   gives the whole history (~6,600 days, 1.5 MB) once per run; then

@@ -3550,7 +3550,7 @@ fn draw_ext_hours(p: &Painter, chart: &Chart, x: &XMap, first: usize, last: usiz
 /// symbols, or before the rate has loaded.
 fn target_band(chart: &Chart, first: usize, last: usize) -> Vec<(usize, f64, f64)> {
     let n = chart.bars.len();
-    if !opentern_core::daily_only(&chart.symbol.id) || n == 0 || first >= n {
+    if chart.symbol.id != opentern_core::FED_FUNDS || n == 0 || first >= n {
         return Vec::new();
     }
     let days = opentern_data::nyfed::targets();
@@ -4420,10 +4420,8 @@ fn more_row(
     }
 }
 
-/// A rate published once a day (the Fed funds rate): a "Daily" tag in
-/// place of the market's open/closed dot, its source and terms in the
-/// tooltip (the New York Fed's terms ask for both), and the FOMC's target
-/// range on the bar under the crosshair. Returns where the row goes on.
+/// A daily rate shows a source tag in place of market hours. Only the
+/// Fed funds series also shows the FOMC target range.
 #[allow(clippy::too_many_arguments)]
 fn daily_rate_tags(
     ui: &mut Ui,
@@ -4438,6 +4436,16 @@ fn daily_rate_tags(
     let r = Rect::from_min_size(pos2(xx + 2.0, y + 1.0), g.size() + vec2(10.0, 2.0));
     painter.rect_filled(r, CornerRadius::same(4), pal.text2.gamma_multiply(0.14));
     painter.galley(r.min + vec2(5.0, 1.0), g, pal.text2);
+    if chart.symbol.id == opentern_core::TREASURY_2Y {
+        let source = "U.S. Department of the Treasury · Daily Treasury Par Yield Curve Rates";
+        let tip = opentern_data::treasury::latest_observation()
+            .and_then(|time| jiff::Timestamp::from_millisecond(time).ok())
+            .map_or_else(|| source.to_owned(), |t| {
+                format!("{source}\n{}", t.to_zoned(jiff::tz::TimeZone::UTC).date())
+            });
+        ui.interact(r, ui.id().with("daily-rate"), Sense::hover()).on_hover_text(tip);
+        return r.right() + 8.0;
+    }
     let tip = format!(
         "{}\n{}\n\n{}",
         tr("Published by the New York Fed around 9:00 a.m. New York time, for the previous business day."),

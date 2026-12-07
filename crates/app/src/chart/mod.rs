@@ -503,8 +503,18 @@ pub struct StudyDefault {
     pub look: StudyLook,
 }
 
+/// Treasury publishes one observation per business day.
+fn published_interval(symbol: &Symbol, tf: Timeframe) -> Timeframe {
+    if symbol.id == opentern_core::TREASURY_2Y && tf.is_intraday() {
+        Timeframe::new(1, opentern_core::Unit::Day)
+    } else {
+        tf
+    }
+}
+
 impl Chart {
     pub fn new(id: u64, symbol: Symbol, tf: Timeframe) -> Chart {
+        let tf = published_interval(&symbol, tf);
         let sym_tz = TimeZone::get(&symbol.timezone).unwrap_or(TimeZone::UTC);
         let mut c = Chart {
             id,
@@ -862,6 +872,7 @@ impl Chart {
     /// Switches symbol and/or interval: the data starts over, the studies
     /// stay.
     pub fn reset_series(&mut self, symbol: Symbol, tf: Timeframe) {
+        let tf = published_interval(&symbol, tf);
         self.sym_tz = TimeZone::get(&symbol.timezone).unwrap_or(TimeZone::UTC);
         self.symbol = symbol;
         self.tf = tf;
@@ -1494,6 +1505,11 @@ impl Chart {
     /// Ignored once that bar's period is over (the quote may belong to the
     /// next one).
     pub fn take_quote(&mut self, price: f64, now_ms: i64) {
+        // A watchlist quote has no observation date. Treasury revisions
+        // arrive as complete, dated bars from the same provider.
+        if self.symbol.id == opentern_core::TREASURY_2Y {
+            return;
+        }
         if self.symbol.exchange()=="BINANCE" {return;}
 
         let Some(&last) = self.raw.last() else { return };
@@ -2006,6 +2022,32 @@ mod tests {
     fn chart() -> Chart {
         let sym = opentern_core::starter_watchlist().remove(0);
         Chart::new(1, sym, Timeframe::parse("1h").unwrap())
+    }
+
+    #[test]
+    fn treasury_observations_keep_their_published_values() {
+        let mut c = Chart::new(1, opentern_core::treasury_2y(), Timeframe::parse("1D").unwrap());
+        let b = Bar { time: 86_400_000, open: 4.79, high: 4.79, low: 4.79, close: 4.79, volume: 0.0 };
+        c.raw = vec![b];
+        c.bars = vec![b];
+        c.take_quote(4.86, b.time + 1_000);
+        assert_eq!(c.raw, vec![b], "only a dated Treasury observation may revise a bar");
+    }
+
+    #[test]
+    fn treasury_yield_opens_at_its_published_frequency() {
+        let symbol = opentern_core::treasury_2y();
+        let intraday = Timeframe::parse("15m").unwrap();
+        let daily = Timeframe::parse("1D").unwrap();
+        let weekly = Timeframe::parse("1W").unwrap();
+        let mut c = Chart::new(1, symbol.clone(), intraday);
+        assert_eq!(c.tf, daily, "a daily Treasury series needs a daily chart at launch");
+        c.reset_series(symbol.clone(), weekly);
+        assert_eq!(c.tf, weekly);
+        c.reset_series(symbol, intraday);
+        assert_eq!(c.tf, daily, "opening the yield from an intraday watchlist chart");
+        c.reset_series(opentern_core::starter_watchlist().remove(0), intraday);
+        assert_eq!(c.tf, intraday);
     }
 
     /// A range button's fit holds from the first (cached) bars while the

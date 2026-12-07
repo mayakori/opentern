@@ -709,7 +709,7 @@ impl Provider for Missing {
 
 /// Why a chart can't have `tf` bars of `sym`.
 fn no_bars(sym: &Symbol, tf: Timeframe) -> String {
-    if opentern_core::daily_only(&sym.id) {
+    if sym.id == opentern_core::FED_FUNDS {
         crate::nyfed::DAILY_ONLY.into()
     } else {
         format!("{} bars aren't available for this symbol.", tf.label())
@@ -732,6 +732,9 @@ pub(crate) fn provider_for(sym: &Symbol, demo: bool) -> Arc<dyn Provider> {
         && let Some(p) = crate::expr::ExprProvider::new(sym, demo)
     {
         return Arc::new(p);
+    }
+    if sym.id == opentern_core::TREASURY_2Y {
+        return Arc::new(crate::treasury::Treasury { demo });
     }
     if sym.id == crate::nyfed::ID {
         return Arc::new(crate::nyfed::NyFed::new(demo));
@@ -897,7 +900,7 @@ fn round_the_clock(sym: &Symbol) -> bool {
 fn yahoo_routed(sym: &Symbol) -> bool {
     let c = creds().read().unwrap_or_else(|e| e.into_inner());
     match sym.exchange() {
-        "BINANCE" | "BYBIT" | "OKX" | "COINBASE" | "KRAKEN" | "HYPERLIQUID" | "OANDA" | "IBKR" | "NYFED" => false,
+        "BINANCE" | "BYBIT" | "OKX" | "COINBASE" | "KRAKEN" | "HYPERLIQUID" | "OANDA" | "IBKR" | "NYFED" | "UST" => false,
         "NASDAQ" | "NYSE" | "AMEX" => c.alpaca.is_none(),
         "NSE" | "BSE" => c.upstox.is_none(),
         _ => true,
