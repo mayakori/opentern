@@ -174,6 +174,7 @@ fn flag_of(s: &Symbol) -> Option<&'static str> {
         "TSX:TSX" => "ca",
         "BMFBOVESPA:IBOV" => "br",
         "TVC:US03MY"
+        | opentern_core::TREASURY_2Y
         | "TVC:US05Y"
         | "TVC:US10Y"
         | "TVC:US30Y"

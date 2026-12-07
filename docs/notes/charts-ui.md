@@ -412,6 +412,10 @@ Moved out of `AGENTS.md` (Nov 2026) to keep the briefing short. Keep it current:
   old symbol arrays load), `Watchlist::symbols()`; title button with a menu
   (rename, add section, new list, delete), switcher circles, drag
   to reorder, sections fold. Still `watch-sections` splits the starter list.
+  Hovering a symbol immediately replaces its logo with the remove button at full opacity.
+  The button turns red as soon as the pointer enters its hit area. The last price and change stay visible.
+  With the list focused, Up/Down opens the adjacent visible symbol and scrolls it into view.
+  Collapsed sections are skipped, and the first and last symbols are stopping points.
 - Hotlists: `HotMarket::India` = NIFTY 50 via Yahoo spark (20 symbols a
   request), gainers and losers only (no volume), fetched only while open.
 - Update button: a ring fills with the download, then a restart icon. Still

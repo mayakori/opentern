@@ -46,6 +46,7 @@ pub struct AlertForm {
     pct: f64,
     pct_text: Option<String>,
     bars: f64,
+    focus_create: bool,
     /// What's picked first: the symbol's price, each indicator, each line.
     groups: Vec<String>,
     sources: Vec<Source>,
@@ -75,15 +76,20 @@ pub struct AlertForm {
 impl App {
     /// Opens the alert dialog for a new alert on the chart (or to edit one).
     pub(crate) fn open_alert_dialog(&mut self, edit: Option<Alert>) {
-        self.alert_dialog(edit, None);
+        self.alert_dialog(edit, None, false);
     }
 
     /// A new price alert at `price` (the "+" by the price scale).
     pub(crate) fn open_alert_at(&mut self, price: f64) {
-        self.alert_dialog(None, Some(price));
+        self.alert_dialog(None, Some(price), true);
     }
 
-    fn alert_dialog(&mut self, edit: Option<Alert>, at: Option<f64>) {
+    /// A keyboard-opened form starts on Create so Enter activates the same button.
+    pub(crate) fn open_shortcut_alert(&mut self, at: Option<f64>) {
+        self.alert_dialog(None, at, true);
+    }
+
+    fn alert_dialog(&mut self, edit: Option<Alert>, at: Option<f64>, focus_create: bool) {
         let price = at.or_else(|| self.last_price(&self.chart.symbol.id)).unwrap_or(0.0);
         let mut groups = vec![self.chart.symbol.ticker().to_string()];
         let mut sources = vec![
@@ -196,6 +202,7 @@ impl App {
             .map(|w| (w.name.clone(), w.symbols().len()))
             .collect();
         let mut form = AlertForm {
+            focus_create,
             alert: Alert {
                 symbol: self.chart.symbol.id.clone(),
                 tf: self.chart.tf.label(),
@@ -547,6 +554,17 @@ impl AlertForm {
                     });
                 }),
             );
+            if self.alert.freq == Freq::Once {
+                let mut paused = true;
+                ui.add_enabled_ui(false, |ui| {
+                    crate::widgets::checkbox(ui, &mut paused, tr("Pause after trigger"));
+                });
+            } else {
+                crate::widgets::checkbox(ui, &mut self.alert.pause_after_fire, tr("Pause after trigger"));
+            }
+            if self.alert.id == 0 && matches!(src, Condition::Price { .. } | Condition::Line { .. }) {
+                crate::widgets::checkbox(ui, &mut self.alert.keep_triggered_line, tr("Keep triggered line"));
+            }
             crate::widgets::form_rule(ui, t);
             stacked(ui, t, tr("Message"), full, |ui| {
                 ui.add(
@@ -697,7 +715,11 @@ impl AlertForm {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let label = if editing { tr("Save") } else { tr("Create") };
-                    if crate::widgets::primary(ui, &format!("  {label}  ")).clicked() {
+                    let submit = crate::widgets::primary(ui, &format!("  {label}  "));
+                    if std::mem::take(&mut self.focus_create) {
+                        submit.request_focus();
+                    }
+                    if submit.clicked() {
                         match self.build(&src, app) {
                             Ok(a) => {
                                 if self.alert.telegram
@@ -889,6 +911,39 @@ mod tests {
         assert_eq!(plots.len(), 3, "{plots:?}");
         // The price: a level, or a change in %.
         assert_eq!(f.sources.iter().filter(|s| s.group == 0).count(), 2);
+    }
+
+    #[test]
+    fn alert_creation_keys_and_multiline_text_use_the_focused_control() {
+        use egui::{Event, Key, Modifiers};
+        let mut d = Driver::new("alert-creation-keys");
+        for (i, key) in [Key::Enter, Key::Space].into_iter().enumerate() {
+            if i == 0 {
+                d.app.open_shortcut_alert(Some(20.0));
+            } else {
+                d.app.open_alert_at(22.0);
+            }
+            d.frame(vec![]);
+            d.frame(vec![]);
+            d.key(key, Modifiers::NONE);
+            assert!(d.app.modal.is_none(), "{key:?}");
+            assert_eq!(d.app.alerts.list.len(), i + 1);
+        }
+        d.app.open_shortcut_alert(Some(20.0));
+        d.frame(vec![]);
+        d.frame(vec![]);
+        let hint = d.text_rect("Something to remember").unwrap();
+        d.click(hint.center());
+        d.frame(vec![Event::Text("check ".into())]);
+        d.key(Key::Enter, Modifiers::NONE);
+        d.frame(vec![Event::Text("here".into())]);
+        let Some(Modal::Alert(form)) = &d.app.modal else {
+            panic!("typing submitted the form")
+        };
+        assert_eq!(form.alert.message, "check \nhere");
+        d.key(Key::Escape, Modifiers::NONE);
+        assert!(d.app.modal.is_none());
+        assert_eq!(d.app.alerts.list.len(), 2);
     }
 
     /// Every symbol in a watchlist: only what works on any symbol is

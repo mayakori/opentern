@@ -8,7 +8,7 @@ Moved out of `AGENTS.md` (Nov 2026) to keep the briefing short. Keep it current:
   close, every time ≤ 1/s), `Watch::feed` (pure, tested). DB v4: `alerts`, `alert_log`
   (latest 2,000).
 - `app/src/alerts.rs`: evaluated every frame but only fed new (value, level, bar)
-  triples; price alerts work for any symbol with a price (chart or quotes), plot alerts
+  triples for plots and percentage changes. Price and line alerts use the dedicated exchange-timestamped feed described below. Plot alerts
   need the study on the chart; line alerts follow their drawing; script alerts
   (`alert()`, `alertcondition`) fire only for alerts newer than when they were armed
   (deduped by bar time and message). Fired → log, a notification (its card pops up; `notes.rs`), and a
@@ -33,7 +33,7 @@ Moved out of `AGENTS.md` (Nov 2026) to keep the briefing short. Keep it current:
   in settings (`email_smtp_*`, `email_to`); "Send a test email" in the dialog.
   Never tested against a real mail server.
 - `opentern --daemon` and off-chart alerts: done Nov 2026 (see "Background
-  alerts" above). Not yet: sound files.
+  alerts" below). Windows price alerts can use a local WAV.
 
 ## Background alerts, earnings, EXT (0.2.5, Nov 2026)
 - **`opentern --daemon`** (`daemon.rs`): watches alerts with no window.
@@ -54,11 +54,19 @@ Moved out of `AGENTS.md` (Nov 2026) to keep the briefing short. Keep it current:
   one for the window (`daemon::Login::App`; `opentern.desktop`, label
   `…opentern`, value "Opentern"; the dev copy's names carry `-dev`). Both
   may run at login: the daemon then sees `app.lock` and steps down.
-- **Sound** (issue #43): `alerts::SOUND` is the name each system knows:
-  "Default" on Windows (notify-rust turns an unknown name into a silent
-  toast), `NSUserNotificationDefaultSoundName` on macOS,
-  `message-new-instant` elsewhere. `alerts_fired_away` counts fires for the
-  app's "N alerts fired while Opentern was closed" note.
+- **Sound** (issue #43). On Windows a price or line alert with Sound enabled plays the
+  local `%LOCALAPPDATA%/Opentern/Sounds/price-alert.wav` through WinMM independently
+  of its desktop banner. A missing or unplayable WAV falls back to `Notification.Default`.
+  The banner is silent on this path. Other Windows alerts request the banner's
+  system sound when both Notification and Sound are on. macOS uses
+  `NSUserNotificationDefaultSoundName` and Linux uses `message-new-instant`.
+  `alerts_fired_away` counts fires for the notification shown when the app returns.
+- In both the UI and daemon, `Request::OpenPrices` supplies exchange-timestamped
+  samples for prices and drawn lines. Each alert's `PriceCursor` checks the source,
+  sequence, exchange time and freshness before updating its crossing history. A
+  reconnect starts a new baseline. A bar-close firing records the last closed
+  sample and its predecessor. A percentage or study alert on the same symbol and
+  interval opens its own bar feed and keeps the release's per-symbol evaluation.
 - **`watcher.rs`**: UI-free alert evaluation: a hub session per (symbol,
   tf) and the alert's study rebuilt from `Alert::study_spec` (built-in id
   or `pine:file`, inputs) via `pine_host::instance_for_file` (Pine with the
@@ -101,12 +109,17 @@ Moved out of `AGENTS.md` (Nov 2026) to keep the briefing short. Keep it current:
   `Action::EditAlert` → the alert dialog on that alert; drag it → `MoveAlert` (the line shows while
   dragging even with lines off); right-click → its menu. The line, its hover name and its own
   drag/right-click need `alert_lines`. The agent: `alert_lines {scale}`. Still: `OPENTERN_STILL=alerts`.
-- **Undo for alert moves:** the chart's undo history holds `Step::Drawings` or
-  `Step::AlertPrice(id, old)`; `App::move_alert` pushes the old price (`push_alert_undo`).
-  Ctrl+Z/Y, Ctrl+Shift+Z and the top bar's buttons go through `App::undo_step`/`redo_step`,
-  which set the alert's price and hand the replaced one back (`Chart::kept_alert`); an alert
-  deleted since is skipped. Only moves on the chart (and the agent's `move`) are undoable,
-  not edits in the alert dialog.
+- **Undo and redo.** Alert creation, edit, pause, resume, deletion and price-line
+  moves share the chart's drawing history. Delete all creates one undo step.
+  `Alerts::apply_changes` restores the same alert IDs and preserves firing history.
+  `revert_edit` restores fields touched by the command and preserves later firings.
+- **Triggered lines.** A fired price or line alert retains its firing level, including
+  when the trigger stops the alert. A chart can show triggered lines independently
+  of its active line settings. A visit then departure from a line or its price tag
+  acknowledges only that firing, unless the line is pinned. The history entry and
+  the active state of a repeating alert survive acknowledgment. Alert history,
+  app notifications and Windows banners use the recorded crossing direction and
+  prices when present. Older history rows retain their original user text.
 - **Alert lines** (Nov 2026, off by default: `ChartStyle::alert_lines`, with
   `alert_color`/`alert_width`/`alert_style` shared by all): `App::alert_lines` puts the
   chart's active `Condition::Price` alerts on `Chart::alerts` (rebuilt only when a hash

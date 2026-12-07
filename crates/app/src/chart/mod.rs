@@ -346,25 +346,25 @@ pub struct Chart {
     pub replay: Option<replay::Replay>,
 }
 
-/// One step in a chart's undo history: its drawings as they were, or a
-/// price alert's price before it was moved on the chart.
+/// A chart keeps drawing snapshots and user alert commands in the same order.
 #[derive(Clone, Debug)]
 enum Step {
     Drawings(Vec<draw::Drawing>),
-    AlertPrice(i64, f64),
+    Alerts(Vec<crate::alerts::AlertChange>),
 }
 
-/// What an undo or redo step was. An alert's price is for the app to set
-/// (alerts aren't the chart's); drawings are already back.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Undone {
     Drawings,
-    AlertPrice(i64, f64),
+    Alerts(Vec<crate::alerts::AlertChange>),
 }
 
 /// An active price alert drawn on the chart.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AlertLine {
+    pub triggered: bool,
+    pub hover_generation: Option<u32>,
+    pub movable: bool,
     pub id: i64,
     pub price: f64,
     /// Its name, or what it watches ("Price crossing 70000").
@@ -512,8 +512,18 @@ pub struct StudyDefault {
 /// Bars and their sessions, shared with background runs.
 type Shared = (std::sync::Arc<Vec<Bar>>, std::sync::Arc<Vec<bool>>);
 
+/// Treasury publishes one observation per business day.
+fn published_interval(symbol: &Symbol, tf: Timeframe) -> Timeframe {
+    if symbol.id == opentern_core::TREASURY_2Y && tf.is_intraday() {
+        Timeframe::new(1, opentern_core::Unit::Day)
+    } else {
+        tf
+    }
+}
+
 impl Chart {
     pub fn new(id: u64, symbol: Symbol, tf: Timeframe) -> Chart {
+        let tf = published_interval(&symbol, tf);
         let sym_tz = TimeZone::get(&symbol.timezone).unwrap_or(TimeZone::UTC);
         let mut c = Chart {
             id,
@@ -873,6 +883,7 @@ impl Chart {
     /// Switches symbol and/or interval: the data starts over, the studies
     /// stay.
     pub fn reset_series(&mut self, symbol: Symbol, tf: Timeframe) {
+        let tf = published_interval(&symbol, tf);
         self.sym_tz = TimeZone::get(&symbol.timezone).unwrap_or(TimeZone::UTC);
         self.symbol = symbol;
         self.tf = tf;
@@ -1513,6 +1524,15 @@ impl Chart {
         self.raw[k..].iter().map(|b| b.close).collect()
     }
 
+    pub(crate) fn price_at_tick(&self, price: f64) -> f64 {
+        let tick = if self.symbol.tick_size > 0.0 {
+            self.symbol.tick_size
+        } else {
+            0.01
+        };
+        (price / tick).round() * tick
+    }
+
     pub fn last_price(&self) -> Option<f64> {
         (!self.replaying()).then(|| self.raw.last().map(|b| b.close)).flatten()
     }
@@ -1522,6 +1542,12 @@ impl Chart {
     /// Ignored once that bar's period is over (the quote may belong to the
     /// next one).
     pub fn take_quote(&mut self, price: f64, now_ms: i64) {
+        // Binance watchlist quotes and Treasury yields carry no observation
+        // time here. Their chart providers already send complete, dated bars.
+        if self.symbol.exchange() == "BINANCE" || self.symbol.id == opentern_core::TREASURY_2Y {
+            return;
+        }
+
         let Some(&last) = self.raw.last() else { return };
         let span = self.tf.millis().unwrap_or(31 * 86_400_000);
         if self.replaying() || !price.is_finite() || price <= 0.0 || last.close == price || now_ms >= last.time + span {
@@ -1938,10 +1964,10 @@ impl Chart {
         self.push_step(Step::Drawings(self.drawings.clone()));
     }
 
-    /// Remembers a price alert's price before it's moved on the chart, so
-    /// undo puts it back (`App::undo_step` does, the alerts being the app's).
-    pub fn push_alert_undo(&mut self, id: i64, price: f64) {
-        self.push_step(Step::AlertPrice(id, price));
+    pub fn push_alert_undo(&mut self, changes: Vec<crate::alerts::AlertChange>) {
+        if !changes.is_empty() {
+            self.push_step(Step::Alerts(changes));
+        }
     }
 
     fn push_step(&mut self, step: Step) {
@@ -1952,9 +1978,7 @@ impl Chart {
         self.redo.clear();
     }
 
-    /// One step back. Drawings are put back here; an alert's price is
-    /// handed to the app, which sets it and calls `kept_alert` with the
-    /// price it replaced, for redo.
+    /// Drawings are applied here. The app applies alert commands to the workspace.
     pub fn undo(&mut self) -> Option<Undone> {
         match self.undo.pop()? {
             Step::Drawings(prev) => {
@@ -1963,7 +1987,7 @@ impl Chart {
                 self.drawings_changed += 1;
                 Some(Undone::Drawings)
             }
-            Step::AlertPrice(id, price) => Some(Undone::AlertPrice(id, price)),
+            Step::Alerts(changes) => Some(Undone::Alerts(changes)),
         }
     }
 
@@ -1976,14 +2000,13 @@ impl Chart {
                 self.drawings_changed += 1;
                 Some(Undone::Drawings)
             }
-            Step::AlertPrice(id, price) => Some(Undone::AlertPrice(id, price)),
+            Step::Alerts(changes) => Some(Undone::Alerts(changes)),
         }
     }
 
-    /// After the app undid (`to_redo`) or redid an alert move: the price it
-    /// replaced, so the other direction can put it back.
-    pub fn kept_alert(&mut self, to_redo: bool, id: i64, price: f64) {
-        let step = Step::AlertPrice(id, price);
+    /// Return an alert command to either stack without clearing the other.
+    pub fn kept_alert(&mut self, to_redo: bool, changes: Vec<crate::alerts::AlertChange>) {
+        let step = Step::Alerts(changes);
         if to_redo {
             self.redo.push(step);
         } else {
@@ -2041,6 +2064,39 @@ mod tests {
     fn chart() -> Chart {
         let sym = opentern_core::starter_watchlist().remove(0);
         Chart::new(1, sym, Timeframe::parse("1h").unwrap())
+    }
+
+    #[test]
+    fn treasury_observations_keep_their_published_values() {
+        let mut c = Chart::new(1, opentern_core::treasury_2y(), Timeframe::parse("1D").unwrap());
+        let b = Bar {
+            time: 86_400_000,
+            open: 4.79,
+            high: 4.79,
+            low: 4.79,
+            close: 4.79,
+            volume: 0.0,
+        };
+        c.raw = vec![b];
+        c.bars = vec![b];
+        c.take_quote(4.86, b.time + 1_000);
+        assert_eq!(c.raw, vec![b], "only a dated Treasury observation may revise a bar");
+    }
+
+    #[test]
+    fn treasury_yield_opens_at_its_published_frequency() {
+        let symbol = opentern_core::treasury_2y();
+        let intraday = Timeframe::parse("15m").unwrap();
+        let daily = Timeframe::parse("1D").unwrap();
+        let weekly = Timeframe::parse("1W").unwrap();
+        let mut c = Chart::new(1, symbol.clone(), intraday);
+        assert_eq!(c.tf, daily, "a daily Treasury series needs a daily chart at launch");
+        c.reset_series(symbol.clone(), weekly);
+        assert_eq!(c.tf, weekly);
+        c.reset_series(symbol, intraday);
+        assert_eq!(c.tf, daily, "opening the yield from an intraday watchlist chart");
+        c.reset_series(opentern_core::starter_watchlist().remove(0), intraday);
+        assert_eq!(c.tf, intraday);
     }
 
     /// A range button's fit holds from the first (cached) bars while the

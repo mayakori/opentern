@@ -499,7 +499,7 @@ pub fn indices() -> Vec<Symbol> {
             min_qty: 0.0,
             timezone: (*tz).into(),
         })
-        .chain(std::iter::once(fed_funds()))
+        .chain([fed_funds(), treasury_2y()])
         .collect()
 }
 
@@ -519,9 +519,33 @@ pub fn fed_funds() -> Symbol {
     }
 }
 
+/// The two-year constant-maturity par yield published by the U.S. Treasury.
+pub const TREASURY_2Y: &str = "UST:US02Y";
+
+pub fn treasury_2y() -> Symbol {
+    Symbol {
+        id: TREASURY_2Y.into(),
+        description: "US 2-year Treasury yield".into(),
+        kind: AssetKind::Index,
+        currency: "%".into(),
+        tick_size: 0.01,
+        min_qty: 0.0,
+        timezone: "America/New_York".into(),
+    }
+}
+
 /// Other words search finds a symbol by (upper case, as typed).
 pub fn search_aliases(id: &str) -> &'static [&'static str] {
     match id {
+        TREASURY_2Y => &[
+            "US2Y",
+            "US02Y",
+            "TVC:US02Y",
+            "DGS2",
+            "US 2 YEAR",
+            "2 YEAR TREASURY",
+            "2Y TREASURY",
+        ],
         FED_FUNDS => &[
             "FED FUNDS",
             "FED FUNDS RATE",
@@ -586,7 +610,7 @@ pub fn search_aliases(id: &str) -> &'static [&'static str] {
 
 /// Whether a symbol is published once a day rather than traded.
 pub fn daily_only(id: &str) -> bool {
-    id == FED_FUNDS
+    matches!(id, FED_FUNDS | TREASURY_2Y)
 }
 
 /// Our index id → Yahoo's ticker (`TVC:NI225` → `^N225`).

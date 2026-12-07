@@ -1760,9 +1760,6 @@ msgstr "Alle löschen"
 msgid "Delete all alerts"
 msgstr "Alle Alarme löschen"
 
-msgid "Delete every alert. This can't be undone."
-msgstr "Löscht jeden Alarm. Das lässt sich nicht rückgängig machen."
-
 msgid "Delete folder (if empty)"
 msgstr "Ordner löschen (falls leer)"
 
@@ -2875,6 +2872,9 @@ msgstr "Text behalten"
 msgid "Keep the tool"
 msgstr "Werkzeug behalten"
 
+msgid "Keep triggered line"
+msgstr "Linie nach Auslösung beibehalten"
+
 msgid "Keeps what's here and updates anything with the same name. A backup is saved first."
 msgstr "Behält Vorhandenes und aktualisiert Gleichnamiges. Vorher wird ein Backup gespeichert."
 
@@ -3832,6 +3832,7 @@ msgstr "Neun neue Zeichenwerkzeuge"
 msgid "No alerts yet"
 msgstr "Noch keine Alarme"
 
+#, message
 msgid "No bars came back."
 msgstr "Es kamen keine Balken zurück."
 
@@ -4420,6 +4421,9 @@ msgstr "Muster"
 
 msgid "Pause"
 msgstr "Pause"
+
+msgid "Pause after trigger"
+msgstr "Nach Auslösung pausieren"
 
 msgid "Pause alerts"
 msgstr "Alarme pausieren"
@@ -6463,6 +6467,9 @@ msgstr "Auslöser"
 msgid "Triggered"
 msgstr "Ausgelöst"
 
+msgid "Triggered alert lines"
+msgstr "Linien ausgelöster Alarme"
+
 msgid "Triple EMA"
 msgstr "Dreifacher EMA"
 
@@ -6789,6 +6796,9 @@ msgstr "Wartet zu diesem Kurs"
 
 msgid "Waiting for Windows"
 msgstr "Warte auf Windows"
+
+msgid "Waiting for a fresh timestamped price"
+msgstr "Warten auf einen aktuellen Kurs mit Zeitstempel"
 
 msgid "Waiting for the other device"
 msgstr "Warte auf das andere Gerät"

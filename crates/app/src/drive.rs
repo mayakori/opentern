@@ -2152,9 +2152,7 @@ mod tests {
             freq: Freq::OncePerBar,
             ..Alert::default()
         });
-        for _ in 0..3 {
-            d.frame(vec![]);
-        }
+        d.wait(|a|a.alerts.log.len()==1);
         assert_eq!(d.app.alerts.log.len(), 1);
         assert_eq!(d.app.alerts.log[0].name, "Above");
         assert!(!d.app.alerts.list[0].0.active, "only once: off after firing");
@@ -2683,6 +2681,146 @@ mod formula_tests {
     }
 
     #[test]
+    fn focused_watchlist_arrows_open_adjacent_visible_symbols() {
+        use crate::watchlists::Item;
+        let mut d = Driver::new("watch-arrows");
+        let syms = opentern_core::starter_watchlist();
+        let k = d.app.active_list;
+        d.app.watchlists[k].items = vec![
+            Item::Symbol(syms[0].clone()),
+            Item::Symbol(syms[1].clone()),
+            Item::Section { section: "Hidden".into(), collapsed: true },
+            Item::Symbol(syms[2].clone()),
+            Item::Section { section: "Visible".into(), collapsed: false },
+            Item::Symbol(syms[3].clone()),
+        ];
+        d.frame(vec![]);
+        let row = d.text_rect(syms[1].ticker()).expect("second watchlist row");
+        d.click(row.center());
+        assert_eq!(d.app.chart.symbol.id, syms[1].id);
+        d.move_to(d.at(0.32, 0.30)); // Moving the pointer does not move keyboard focus.
+        d.key(Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, syms[3].id, "skip closed sections and their headers");
+        d.key(Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, syms[3].id, "stop at the bottom");
+        d.key(Key::ArrowUp, Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, syms[1].id);
+        d.key(Key::ArrowUp, Modifiers::NONE);
+        d.key(Key::ArrowUp, Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, syms[0].id, "stop at the top");
+        d.click(d.at(0.32, 0.30));
+        d.move_to(row.center()); // Hover alone must not reclaim the keys.
+        d.key(Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, syms[0].id, "a chart click gives the keys back");
+    }
+
+    #[test]
+    fn watchlist_arrows_leave_menus_and_modified_keys_alone() {
+        let mut d = Driver::new("watch-arrow-focus");
+        let syms = d.app.watchlist();
+        let row = d.text_rect(syms[1].ticker()).unwrap();
+        d.click(row.center());
+        d.key(Key::ArrowDown, Modifiers::SHIFT);
+        assert_eq!(d.app.chart.symbol.id, syms[1].id);
+        d.right_click(row.center());
+        assert!(egui::Popup::is_any_open(&d.ctx));
+        d.key(Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, syms[1].id);
+        d.key(Key::Escape, Modifiers::NONE);
+        d.click(row.center());
+        d.frame(vec![Event::Text("A".into())]);
+        d.frame(vec![]);
+        assert!(matches!(d.app.modal, Some(crate::dialogs::Modal::Symbol(_))), "typing still opens symbol search");
+        d.key(Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, syms[1].id, "search keeps its own arrow keys");
+    }
+
+    #[test]
+    fn watchlist_arrows_reveal_rows_beyond_the_viewport() {
+        use crate::watchlists::Item;
+        let mut d = Driver::new("watch-arrow-scroll");
+        d.screen = vec2(1000.0, 640.0);
+        let syms = opentern_core::indices();
+        assert!(syms.len() >= 19);
+        let k = d.app.active_list;
+        d.app.watchlists[k].items = syms.iter().cloned().map(Item::Symbol).collect();
+        d.frame(vec![]);
+        let row = d.text_rect(syms[0].ticker()).unwrap();
+        d.click(row.center());
+        for _ in 0..18 { d.key(Key::ArrowDown, Modifiers::NONE); }
+        assert_eq!(d.app.chart.symbol.id, syms[18].id);
+        for _ in 0..40 { d.frame(vec![]); }
+        assert!(d.labelled_rects().iter().any(|(t, rect, clip)| t==syms[18].ticker()
+            && rect.left()>row.left()-10.0 && clip.contains(rect.center()) && rect.center().y < d.screen.y));
+    }
+
+    #[test]
+    fn watchlist_remove_icon_uses_its_final_color_on_the_first_frame() {
+        fn icon(shape: &egui::Shape, row: Rect) -> Option<(Pos2, egui::Color32)> {
+            match shape {
+                egui::Shape::Text(t) if t.galley.text() == crate::icons::ph::X => {
+                    let center = t.galley.rect.translate(t.pos.to_vec2()).center();
+                    (center.x < row.left() && (center.y - row.center().y).abs() < 2.0)
+                        .then_some((center, t.galley.job.sections[0].format.color))
+                }
+                egui::Shape::Vec(v) => v.iter().find_map(|s| icon(s, row)),
+                _ => None,
+            }
+        }
+        let mut d = Driver::new("watch-remove-instant");
+        let sym = d.app.watchlist()[1].clone();
+        let row = d.text_rect(sym.ticker()).unwrap();
+        let theme = d.app.t();
+        let mut first_frame = |pos| {
+            d.time += 1.0 / 60.0;
+            let raw = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, d.screen)),
+                time: Some(d.time),
+                events: vec![Event::PointerMoved(pos)],
+                ..Default::default()
+            };
+            let mut out = d.ctx.run_ui(raw, |ui| d.app.frame(ui));
+            out.textures_delta.clear();
+            out.shapes.iter().find_map(|s| icon(&s.shape, row))
+        };
+        let (button, color) = first_frame(row.center()).expect("row entry must draw the remove icon");
+        assert_eq!(color, theme.text3, "no fade on row entry");
+        assert_eq!(first_frame(button).unwrap().1, theme.neg, "no color tween on the button");
+        assert_eq!(first_frame(row.center()).unwrap().1, theme.text3);
+        assert!(first_frame(pos2(300.0, 300.0)).is_none(), "leave restores the logo immediately");
+    }
+
+    #[test]
+    fn watchlist_hover_keeps_the_change_and_removes_from_the_left() {
+        let mut d = Driver::new("watch-hover-remove");
+        d.screen = vec2(1000.0, 640.0);
+        let symbol = d.app.watchlist()[1].clone();
+        d.wait(|a| a.quotes.contains_key(&symbol.id));
+        let ticker = d.text_rect(symbol.ticker()).expect("watchlist ticker");
+        let on_row = |r: Rect| (r.center().y - ticker.center().y).abs() < 2.0;
+        let change = |d: &mut Driver| {
+            d.all_texts()
+                .into_iter()
+                .find(|(t, r)| t.ends_with('%') && on_row(*r) && r.left() > ticker.right())
+                .map(|(_, r)| r)
+        };
+        let before = change(&mut d).expect("change before hover");
+        d.move_to(ticker.center());
+        let hovered = change(&mut d).expect("change stays visible on hover");
+        assert_eq!(before.right(), hovered.right());
+        let remove = d
+            .text_rects(crate::icons::ph::X)
+            .into_iter()
+            .find(|r| on_row(*r) && r.right() < ticker.left())
+            .expect("remove button to the left of the ticker");
+        d.click(hovered.center());
+        assert_eq!(d.app.chart.symbol.id, symbol.id);
+        assert!(d.app.watching(&symbol.id));
+        d.click(remove.center());
+        assert!(!d.app.watching(&symbol.id));
+    }
+
+    #[test]
     fn watchlist_changes_line_up_under_their_heading() {
         let mut d = Driver::new("watch-columns");
         // Long enough to scroll (the rows then sit narrower than the header).
@@ -2819,8 +2957,13 @@ mod formula_tests {
         d.app.demo = false;
         let now = jiff::Timestamp::now().as_millisecond();
         let p = d.app.chart.last_price().unwrap() * 1.01;
-        d.app.chart.take_quote(p, now);
-        assert_eq!(d.app.chart.last_price(), Some(p));
+        let original=d.app.chart.last_price();
+        d.app.chart.take_quote(p,now);
+        assert_eq!(d.app.chart.last_price(),original,"an unstamped quote cannot overwrite a Binance candle");
+        let mut bar=*d.app.chart.bars.last().unwrap();
+        bar.close=p;
+        d.app.chart.apply(opentern_data::Event::Tick{chart:d.app.chart.id,bar});
+        assert_eq!(d.app.chart.last_price(),Some(p));
         d.frame(vec![]);
         assert_eq!(d.app.quotes[&id].0, p);
         // A quote after the bar's period is over stays out of it.
@@ -3629,6 +3772,12 @@ mod formula_tests {
             symbol: "BINANCE:BTCUSDT".into(),
             time: 1_764_000_000_000,
             message: "Check the volume".into(),
+            level: None,
+            market_price: None,
+            price_decision: None,
+            crossing_ink: None,
+            generated: None,
+            body_prices: Vec::new(),
         });
         let texts = d.texts();
         assert!(texts.iter().any(|s| s == "BTC breakout"));

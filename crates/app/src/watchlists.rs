@@ -49,6 +49,28 @@ impl Watchlist {
             .collect()
     }
 
+    fn adjacent_symbol(&self, current: &str, down: bool) -> Option<&Symbol> {
+        let at = self
+            .items
+            .iter()
+            .position(|item| matches!(item, Item::Symbol(s) if s.id == current));
+        let mut folded = false;
+        let mut visible = self.items.iter().enumerate().filter_map(|(i, item)| match item {
+            Item::Section { collapsed, .. } => {
+                folded = *collapsed;
+                None
+            }
+            Item::Symbol(s) if !folded => Some((i, s)),
+            Item::Symbol(_) => None,
+        });
+        if down {
+            visible.find(|(i, _)| at.is_none_or(|at| *i > at))
+        } else {
+            visible.filter(|(i, _)| at.is_none_or(|at| *i < at)).last()
+        }
+        .map(|(_, s)| s)
+    }
+
     fn sections(&self) -> Vec<(usize, String)> {
         self.items
             .iter()
@@ -559,8 +581,49 @@ impl App {
         ctx.data_mut(|d| d.insert_temp(state_id("rename"), Some(name)));
     }
 
+    pub(crate) fn watchlist_has_focus(&self, ctx: &egui::Context) -> bool {
+        self.layout.widget == Some(crate::shell::Widget::Watchlist) && ctx.memory(|m| m.has_focus(state_id("keyboard")))
+    }
+
+    /// Consume only plain vertical arrows. Repeats use the same chart-opening path as a row click.
+    pub(crate) fn watchlist_arrow_keys(&mut self, ctx: &egui::Context) {
+        let steps = ctx.input_mut(|i| {
+            let mut steps = Vec::new();
+            i.events.retain(|e| {
+                if let egui::Event::Key {
+                    key,
+                    modifiers,
+                    pressed: true,
+                    ..
+                } = e
+                    && !modifiers.any()
+                    && matches!(key, egui::Key::ArrowUp | egui::Key::ArrowDown)
+                {
+                    steps.push(*key == egui::Key::ArrowDown);
+                    false
+                } else {
+                    true
+                }
+            });
+            steps
+        });
+        if steps.is_empty() {
+            return;
+        }
+        ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+        let list = self.shown_list();
+        for down in steps {
+            if let Some(s) = list.adjacent_symbol(&self.chart.symbol.id, down).cloned() {
+                ctx.data_mut(|d| d.insert_temp(state_id("reveal-symbol"), s.id.clone()));
+                self.open_symbol_synced(s);
+            }
+        }
+    }
+
     /// The watchlist widget.
     pub(crate) fn watchlist_widget(&mut self, ui: &mut Ui, t: &Theme) {
+        let area = ui.available_rect_before_wrap();
+        let keyboard = ui.interact(area, state_id("keyboard"), Sense::focusable_noninteractive());
         self.watchlist_header(ui, t);
         ui.add_space(2.0);
         if self.watchlist_search(ui, t) {
@@ -569,6 +632,25 @@ impl App {
         self.watchlist_switcher(ui, t);
         ui.add_space(6.0);
         self.watchlist_rows(ui, t);
+        if ui.is_enabled()
+            && self.modal.is_none()
+            && self.settings.is_none()
+            && !egui::Popup::is_any_open(ui.ctx())
+            && !ui.ctx().text_edit_focused()
+            && ui.rect_contains_pointer(area)
+            && ui.input(|i| i.pointer.primary_clicked())
+        {
+            keyboard.request_focus();
+        }
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                keyboard.id,
+                egui::EventFilter {
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            )
+        });
     }
 
     /// The list's name: a button with its menu (double-click renames), and
@@ -941,6 +1023,7 @@ impl App {
         let dragging: Option<usize> = ui.data(|d| d.get_temp(drag_id)).flatten();
         let mut acts: Vec<Act> = Vec::new();
         let mut slots: Vec<(usize, Rect)> = Vec::new();
+        let reveal = ui.data_mut(|d| d.remove_temp::<String>(state_id("reveal-symbol")));
         let mut hidden = false;
         // A row well out of view only takes its room (a long list drew
         // every row each frame); its place still counts for drops.
@@ -1025,6 +1108,9 @@ impl App {
                             continue;
                         }
                         if let Some(r) = skipped(ui, k) {
+                            if reveal.as_deref() == Some(s.id.as_str()) {
+                                ui.scroll_to_rect(r, None);
+                            }
                             slots.push((k, r));
                             continue;
                         }
@@ -1034,6 +1120,9 @@ impl App {
                         let active = self.chart.symbol.id == s.id;
                         let (rect, resp) =
                             ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click_and_drag());
+                        if reveal.as_deref() == Some(s.id.as_str()) {
+                            resp.scroll_to_me(None);
+                        }
                         slots.push((k, rect));
                         // The pointer, not `hovered()`: the × button on top would
                         // otherwise take the hover, hide itself and flicker.
@@ -1056,7 +1145,23 @@ impl App {
                         let y = rect.center().y;
                         ui.data_mut(|d| d.insert_temp(right_id, rect.right()));
                         let name_font = theme::medium(13.0);
-                        self.logos.paint(p, t, s, pos2(rect.left() + 25.0, y), 9.0);
+                        // The remove button shares the logo's slot, beside the flag.
+                        let logo_center = pos2(rect.left() + 25.0, y);
+                        if inside {
+                            let x = Rect::from_center_size(logo_center, vec2(18.0, 20.0));
+                            let xr = ui.interact(x, resp.id.with("x"), Sense::click());
+                            let c = if ui.rect_contains_pointer(x) { t.neg } else { t.text3 };
+                            p.text(logo_center, Align2::CENTER_CENTER, ph::X, theme::regular(12.0), c);
+                            if xr.clicked() {
+                                acts.push(match view {
+                                    Some(_) => Act::SetFlag(s.clone(), None),
+                                    None => Act::Remove(k),
+                                });
+                                continue;
+                            }
+                        } else {
+                            self.logos.paint(p, t, s, logo_center, 9.0);
+                        }
                         let room = name_right - rect.left() - 40.0;
                         let name = crate::format::elide_to(p, s.ticker(), &name_font, room);
                         p.text(
@@ -1101,22 +1206,7 @@ impl App {
                                 continue;
                             }
                         }
-                        if inside {
-                            let x = Rect::from_center_size(pos2(rect.right() - 12.0, y), vec2(20.0, 20.0));
-                            let xr = ui.interact(x, resp.id.with("x"), Sense::click());
-                            let c = motion::with_alpha(motion::lerp_color(t.text3, t.neg, motion::hover(&xr)), hov);
-                            ui.painter()
-                                .text(x.center(), Align2::CENTER_CENTER, ph::X, theme::regular(12.0), c);
-                            if xr.clicked() {
-                                acts.push(match view {
-                                    Some(_) => Act::SetFlag(s.clone(), None),
-                                    None => Act::Remove(k),
-                                });
-                                continue;
-                            }
-                        } else {
-                            p.text(pos2(col_chg, y), Align2::RIGHT_CENTER, &chg, theme::regular(13.0), col);
-                        }
+                        p.text(pos2(col_chg, y), Align2::RIGHT_CENTER, &chg, theme::regular(13.0), col);
                         if resp.drag_started() && view.is_none() {
                             ui.data_mut(|d| d.insert_temp(drag_id, Some(k)));
                         }
@@ -1415,6 +1505,115 @@ mod tests {
 mod flag_tests {
     use super::*;
     use crate::drive::Driver;
+
+    #[test]
+    fn watchlist_flag_and_remove_have_separate_click_targets() {
+        let mut d = Driver::new("watch-flag-vs-remove");
+        let symbol = d.app.watchlist()[1].clone();
+        let row = d.text_rect(symbol.ticker()).unwrap();
+        d.move_to(row.center());
+        let on_row = |r: &Rect| (r.center().y - row.center().y).abs() < 2.0 && r.right() < row.left();
+        let flag = d.text_rects(ph::FLAG).into_iter().find(on_row).unwrap();
+        let x = d.text_rects(ph::X).into_iter().find(on_row).unwrap();
+        assert!(flag.right() < x.left());
+        d.click(flag.center());
+        assert_eq!(d.app.flag_of(&symbol.id), Some(Flag::Red));
+        assert!(d.app.watching(&symbol.id), "setting a flag must preserve the row");
+        // The new flag list adds a tab strip and moves the rows down.
+        let row = d.text_rect(symbol.ticker()).unwrap();
+        d.move_to(row.center());
+        let x = d
+            .text_rects(ph::X)
+            .into_iter()
+            .find(|r| (r.center().y - row.center().y).abs() < 2.0 && r.right() < row.left())
+            .expect("remove beside the flag in the shifted row");
+        d.click(x.center());
+        assert!(!d.app.watching(&symbol.id));
+        assert_eq!(
+            d.app.flag_of(&symbol.id),
+            Some(Flag::Red),
+            "removing the row preserves its flag"
+        );
+    }
+
+    #[test]
+    fn flagged_watchlist_arrows_and_remove_use_the_shown_list() {
+        let mut d = Driver::new("flagged-keys-remove");
+        let saved = d.app.watchlist();
+        let (first, second) = (&saved[1], &saved[3]);
+        d.app.set_flag(first, Some(Flag::Red));
+        d.app.set_flag(second, Some(Flag::Red));
+        d.app.show_flagged(Some(Flag::Red));
+        let row = d.text_rect(first.ticker()).unwrap();
+        d.click(row.center());
+        d.key(egui::Key::ArrowDown, egui::Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, second.id);
+        d.key(egui::Key::ArrowDown, egui::Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, second.id, "stop at the end of the flag list");
+        d.key(egui::Key::ArrowUp, egui::Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, first.id);
+
+        d.move_to(row.center());
+        let x = d
+            .text_rects(ph::X)
+            .into_iter()
+            .find(|r| (r.center().y - row.center().y).abs() < 2.0 && r.right() < row.left())
+            .expect("remove in the logo slot");
+        d.click(x.center());
+        assert_eq!(d.app.flagged(Flag::Red), [second.clone()]);
+        assert_eq!(d.app.watchlist(), saved, "removing a flag preserves the original list");
+    }
+
+    #[test]
+    fn keyboard_reveals_a_watchlist_destination_skipped_by_virtualization() {
+        let mut d = Driver::new("watch-reveal-skipped");
+        d.screen = egui::vec2(1000.0, 640.0);
+        let syms = opentern_core::indices();
+        let last = syms.last().unwrap();
+        let k = d.app.active_list;
+        d.app.watchlists[k].items = syms.iter().cloned().map(Item::Symbol).collect();
+        let first = d.text_rect(syms[0].ticker()).unwrap();
+        assert!(d.text_rect(last.ticker()).is_none(), "last row is not painted yet");
+        d.click(first.center());
+        d.app.open_symbol(opentern_core::starter_watchlist()[0].clone());
+        d.key(egui::Key::ArrowUp, egui::Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, last.id);
+        for _ in 0..40 {
+            d.frame(vec![]);
+        }
+        assert!(
+            d.labelled_rects()
+                .iter()
+                .any(|(t, r, clip)| t == last.ticker() && r.left() >= first.left() - 2.0 && clip.contains(r.center())),
+            "the last row should be visible after keyboard selection"
+        );
+    }
+
+    #[test]
+    fn selected_treasury_watchlist_row_shows_the_yield_and_basis_point_change() {
+        let mut d = Driver::new("watch-selected-treasury");
+        let s = opentern_core::treasury_2y();
+        let k = d.app.active_list;
+        d.app.watchlists[k].items = vec![Item::Symbol(s.clone())];
+        d.app.open_symbol(s.clone());
+        d.app.quotes.insert(s.id.clone(), (4.12, 4.09));
+        let t = d.app.t();
+        let mut out = d
+            .ctx
+            .run_ui(egui::RawInput::default(), |ui| d.app.watchlist_rows(ui, &t));
+        out.textures_delta.clear();
+        let painted: Vec<_> = out
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) => Some(t.galley.text()),
+                _ => None,
+            })
+            .collect();
+        assert!(painted.contains(&s.ticker()), "{painted:?}");
+        assert!(painted.contains(&"4.12") && painted.contains(&"+3 bp"), "{painted:?}");
+        assert_eq!(d.app.chart.tf, opentern_core::Timeframe::parse("1D").unwrap());
+    }
 
     /// The row menu's Flag lines up with its other rows, and its colours
     /// open right beside it, not across the screen (issue #41 review).

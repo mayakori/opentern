@@ -281,10 +281,25 @@ impl Provider for Upstox {
         loop {
             if Instant::now() >= next {
                 next = Instant::now() + Duration::from_secs(1);
-                let (price, volume) = parse_quote(&self.get(&url)?)
-                    .ok_or_else(|| Error::Bad("Upstox: no quote for this symbol.".into()))?;
+                let reply = self.get(&url)?;
+                let (price, volume) =
+                    parse_quote(&reply).ok_or_else(|| Error::Bad("Upstox: no quote for this symbol.".into()))?;
                 let dv = prev_volume.map(|p| (volume - p).max(0.0)).unwrap_or(0.0);
                 prev_volume = Some(volume);
+                let row = reply["data"].as_object().and_then(|m| m.values().next());
+                if let Some(row) = row
+                    && row["instrument_token"].as_str() == Some(key.as_str())
+                    && let Some(t) = row["last_trade_time"]
+                        .as_i64()
+                        .or_else(|| row["last_trade_time"].as_str()?.parse().ok())
+                    && !sink(Live::Price(opentern_core::price_tick::PriceTick::new(
+                        price,
+                        t,
+                        opentern_core::price_tick::PriceSource::UpstoxTrade,
+                    )))
+                {
+                    return Ok(());
+                }
                 if !sink(Live::Bar(builder.trade(provider::now_ms(), price, dv))) {
                     return Ok(());
                 }

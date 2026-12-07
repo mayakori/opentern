@@ -146,7 +146,13 @@ impl Provider for Demo {
             bar.high = bar.high.max(price);
             bar.low = bar.low.min(price);
             bar.volume += (rng.next() * 20.0).round();
-            if !sink(Live::Bar(bar)) {
+            if !sink(Live::Bar(bar))
+                || !sink(Live::Price(opentern_core::price_tick::PriceTick::new(
+                    price,
+                    now,
+                    opentern_core::price_tick::PriceSource::DemoTick,
+                )))
+            {
                 return Ok(());
             }
         }
@@ -155,6 +161,10 @@ impl Provider for Demo {
 
 /// A made-up quote (last, previous close) for the watchlist in demo mode.
 pub fn quote(sym: &Symbol) -> (f64, f64) {
+    if sym.id == opentern_core::TREASURY_2Y {
+        let d = crate::treasury::demo_days();
+        return (d[d.len() - 1].close, d[d.len() - 2].close);
+    }
     if sym.id == crate::nyfed::ID {
         let d = crate::nyfed::demo_days();
         let n = d.len();

@@ -275,12 +275,21 @@ impl Provider for Oanda {
         let reader = std::io::BufReader::new(resp.into_body().into_reader());
         for line in reader.lines() {
             let line = line.map_err(|_| Error::Offline)?;
-            let item = serde_json::from_str::<serde_json::Value>(&line)
+            let quote = serde_json::from_str::<serde_json::Value>(&line)
                 .ok()
-                .and_then(|v| parse_price(&v))
-                .map(|(t, p)| Live::Bar(builder.trade(t, p, 1.0)))
-                .unwrap_or(Live::Idle);
-            if !sink(item) {
+                .filter(|v| v["instrument"] == instrument(sym))
+                .and_then(|v| parse_price(&v));
+            let go = if let Some((t, p)) = quote {
+                sink(Live::Bar(builder.trade(t, p, 1.0)))
+                    && sink(Live::Price(opentern_core::price_tick::PriceTick::new(
+                        p,
+                        t,
+                        opentern_core::price_tick::PriceSource::OandaPrice,
+                    )))
+            } else {
+                sink(Live::Idle)
+            };
+            if !go {
                 return Ok(());
             }
         }

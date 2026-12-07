@@ -5,6 +5,7 @@
 //! slow network never stalls a frame. The Telegram bot token and the email
 //! password live in the OS keychain; the rest in settings.
 
+use crate::alert_text::{self, CrossingInk, PriceInk, text_job};
 use crate::app::App;
 use crate::chart::draw::Tool;
 use crate::i18n::{msg, nt, tr, trc, trf, trm};
@@ -13,8 +14,65 @@ use crossbeam_channel::{Sender, unbounded};
 use egui::{Align, Align2, CornerRadius, Layout, Sense, Ui, pos2, vec2};
 use opentern_core::Timeframe;
 use opentern_engine::alerts::{Alert, Condition, Freq, Watch};
+use opentern_engine::price_decision::{DecisionTick, PriceCursor, PriceDecision};
+use opentern_series::Rgba;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+
+/// An inverse operation tied to alert IDs, so unrelated alerts are left alone.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AlertChange {
+    Remove(i64),
+    Restore(Box<Alert>),
+    Edit { from: Box<Alert>, to: Box<Alert> },
+}
+
+impl AlertChange {
+    fn id(&self) -> i64 {
+        match self {
+            Self::Remove(id) => *id,
+            Self::Restore(alert) => alert.id,
+            Self::Edit { from, .. } => from.id,
+        }
+    }
+}
+
+/// Reverse only the settings touched by the command. A firing, expiry or
+/// independent edit on another chart may have happened in the meantime.
+fn revert_edit(current: &Alert, from: &Alert, to: &Alert) -> Alert {
+    let mut next = current.clone();
+    macro_rules! restore_fields {
+        ($($field:ident),+) => { $(
+            if from.$field != to.$field && current.$field == from.$field {
+                next.$field.clone_from(&to.$field);
+            }
+        )+ };
+    }
+    restore_fields!(
+        name,
+        symbol,
+        tf,
+        condition,
+        freq,
+        pause_after_fire,
+        keep_triggered_line,
+        expires,
+        message,
+        notify,
+        sound,
+        webhook,
+        telegram,
+        email,
+        sym,
+        study_spec,
+        list
+    );
+    if current.fired == from.fired && current.last_fired == from.last_fired {
+        restore_fields!(active, triggered_level);
+    }
+    next
+}
 
 pub const TELEGRAM_TOKEN: &str = "telegram-bot-token";
 pub const TELEGRAM_CHAT: &str = "telegram_chat_id";
@@ -74,14 +132,195 @@ pub struct Fired {
     pub symbol: String,
     pub time: i64,
     pub message: String,
+    /// None denotes a historical entry written before message provenance was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) generated: Option<bool>,
+    #[serde(default)]
+    pub level: Option<f64>,
+    #[serde(default)]
+    pub market_price: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_decision: Option<PriceDecision>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) crossing_ink: Option<CrossingInk>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) body_prices: Vec<Range<usize>>,
+}
+
+/// Only recognise the exact price-condition syntax written by older app versions.
+/// Other numbers in a user's message can be times, quantities or indicator values.
+fn generated_price(summary: &str) -> Option<(opentern_engine::alerts::Op, f64)> {
+    use opentern_engine::alerts::Op;
+    let (label, number) = summary.strip_prefix("Price ")?.rsplit_once(' ')?;
+    let value: f64 = number.parse().ok()?;
+    if !value.is_finite() || num(value) != number {
+        return None;
+    }
+    let op = Op::ALL.into_iter().find(|op| op.name().eq_ignore_ascii_case(label))?;
+    Some((op, value))
+}
+
+fn mentions_ticker(text: &str, ticker: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    !ticker.is_empty()
+        && text
+            .match_indices(ticker)
+            .any(|(i, _)| !text[..i].ends_with(word) && !text[i + ticker.len()..].starts_with(word))
+}
+
+/// Separate the condition, the two price roles and any authored text before laying
+/// out a history row, a tooltip or a desktop notification.
+struct AlertCopy<'a> {
+    fired: &'a Fired,
+    ticker: Option<&'a str>,
+    condition: Option<String>,
+    price_condition: bool,
+    level: Option<f64>,
+    market: Option<f64>,
+    authored: bool,
+}
+
+impl Fired {
+    fn copy(&self) -> AlertCopy<'_> {
+        use opentern_engine::alerts::Op;
+        let ticker = self.symbol.rsplit(':').next().unwrap_or(&self.symbol);
+        let summary = self.message.strip_prefix(ticker).and_then(|s| s.strip_prefix(" — "));
+        let parsed = summary
+            .and_then(generated_price)
+            .filter(|(_, level)| self.level.is_none_or(|stored| num(stored) == num(*level)));
+        let old_line = summary.is_some_and(|s| {
+            Op::ALL
+                .into_iter()
+                .any(|op| s == format!("Price {} the line", op.name().to_lowercase()))
+        });
+        let generated = self.generated.unwrap_or(parsed.is_some() || old_line) && summary.is_some();
+        let price = parsed.filter(|_| generated);
+        let condition = match price {
+            Some((op, _)) => {
+                let direction = match (op, self.crossing_ink) {
+                    (Op::Crossing, Some(CrossingInk::Up(_))) => Op::CrossingUp,
+                    (Op::Crossing, Some(CrossingInk::Down(_))) => Op::CrossingDown,
+                    _ => op,
+                };
+                Some(tr(direction.name()).to_owned())
+            }
+            None if generated => summary.map(|s| trm(s).into_owned()),
+            None => None,
+        };
+        let mut level = self.level.or(price.map(|(_, v)| v));
+        let mut market = self.market_price;
+        // A filled {{close}} already gives the reader the market price.
+        let in_message = !generated
+            && market.is_some_and(|p| {
+                let number = num(p);
+                self.body_prices
+                    .iter()
+                    .any(|r| self.message.get(r.clone()) == Some(number.as_str()))
+            });
+        let same_price = level.zip(market).is_some_and(|(a, b)| num(a) == num(b));
+        if in_message || same_price {
+            market = None;
+        }
+        if in_message && same_price {
+            level = None;
+        }
+        let needs_symbol = (generated || self.level.is_some() || self.market_price.is_some())
+            && !mentions_ticker(&self.name, ticker)
+            && (generated || !mentions_ticker(&self.message, ticker));
+        AlertCopy {
+            fired: self,
+            ticker: needs_symbol.then_some(ticker),
+            condition,
+            price_condition: price.is_some(),
+            level,
+            market,
+            authored: !generated,
+        }
+    }
+
+    fn display(&self, single_line: bool) -> (String, Option<PriceInk>) {
+        self.copy().render(single_line, true)
+    }
+}
+
+impl AlertCopy<'_> {
+    fn render(&self, single_line: bool, prices: bool) -> (String, Option<PriceInk>) {
+        let mut text = String::new();
+        let mut ranges = Vec::new();
+        let separate = |s: &mut String| {
+            if !s.is_empty() {
+                s.push_str(" · ");
+            }
+        };
+        if let Some(ticker) = self.ticker {
+            text.push_str(ticker);
+        }
+        if let Some(condition) = &self.condition {
+            separate(&mut text);
+            text.push_str(condition);
+        }
+        if prices {
+            for (label, value) in [("Alert level", self.level), ("Market price", self.market)] {
+                let Some(value) = value else { continue };
+                if label == "Alert level" && self.price_condition {
+                    text.push(' ');
+                } else {
+                    separate(&mut text);
+                    text.push_str(tr(label));
+                    text.push(' ');
+                }
+                let start = text.len();
+                text.push_str(&num(value));
+                ranges.push(start..text.len());
+            }
+        }
+        if self.authored && !self.fired.message.is_empty() {
+            if !text.is_empty() {
+                text.push_str(if single_line { " · " } else { "\n" });
+            }
+            let message = &self.fired.message;
+            let plain = |out: &mut String, s: &str| {
+                if single_line {
+                    out.push_str(&s.replace('\n', " · "));
+                } else {
+                    out.push_str(s);
+                }
+            };
+            let mut last = 0;
+            for r in &self.fired.body_prices {
+                if r.start < last || r.is_empty() {
+                    continue;
+                }
+                let Some(value) = message.get(r.clone()) else { continue };
+                plain(&mut text, &message[last..r.start]);
+                let start = text.len();
+                text.push_str(value);
+                ranges.push(start..text.len());
+                last = r.end;
+            }
+            plain(&mut text, &message[last..]);
+        }
+        (
+            text,
+            self.fired.crossing_ink.map(|ink| PriceInk {
+                color: ink.color(),
+                ranges,
+            }),
+        )
+    }
 }
 
 /// What the delivery thread sends.
 pub struct Delivery {
     pub title: String,
     pub body: String,
+    pub desktop_body: String,
+    #[cfg(windows)]
+    pub price_image: Option<(std::path::PathBuf, crate::toast_prices::PriceBadge)>,
     pub notify: bool,
     pub sound: bool,
+    #[cfg(windows)]
+    pub price_alert: bool,
     pub webhook: String,
     pub telegram_chat: Option<String>,
     pub email: Option<EmailTo>,
@@ -95,6 +334,16 @@ pub struct Hit {
     pub symbol: Option<String>,
 }
 
+impl Hit {
+    pub fn price(i: usize) -> Self {
+        Self {
+            i,
+            message: String::new(),
+            symbol: None,
+        }
+    }
+}
+
 pub struct Alerts {
     pub list: Vec<(Alert, Watch)>,
     pub log: Vec<Fired>,
@@ -105,6 +354,8 @@ pub struct Alerts {
     subs: HashMap<(i64, String), Watch>,
     /// Script alerts already seen, per alert and symbol: (bar time, message).
     seen: HashMap<(i64, String), HashSet<(i64, String)>>,
+    /// Independent exchange-timestamped observations for price and drawn-line alerts.
+    cursors: HashMap<i64, PriceCursor>,
     tx: Option<Sender<Delivery>>,
     delivery: Option<std::thread::JoinHandle<()>>,
     /// Alerts whose symbol or study isn't on the chart.
@@ -137,23 +388,55 @@ fn deliverer() -> Option<(Sender<Delivery>, std::thread::JoinHandle<()>)> {
 /// The notification sound, named as each system knows it (issue #43: the
 /// freedesktop name made Windows build a silent toast, and macOS look for a
 /// sound file that isn't there).
-#[cfg(windows)]
-const SOUND: &str = "Default";
 #[cfg(target_os = "macos")]
 const SOUND: &str = "NSUserNotificationDefaultSoundName";
 #[cfg(not(any(windows, target_os = "macos")))]
 const SOUND: &str = "message-new-instant";
 
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WindowsSound {
+    Silent,
+    Banner,
+    Price,
+}
+
+#[cfg(windows)]
+fn windows_sound(notify: bool, sound: bool, price_alert: bool) -> WindowsSound {
+    match (notify, sound, price_alert) {
+        (_, true, true) => WindowsSound::Price,
+        (true, true, false) => WindowsSound::Banner,
+        _ => WindowsSound::Silent,
+    }
+}
+
 fn deliver(d: &Delivery) {
+    #[cfg(windows)]
+    let sound = windows_sound(d.notify, d.sound, d.price_alert);
     if d.notify {
-        let mut n = notify_rust::Notification::new();
-        n.summary(&d.title).body(&d.body).appname("Opentern");
-        if d.sound {
-            n.sound_name(SOUND);
-        }
-        if let Err(e) = n.show() {
+        #[cfg(windows)]
+        let result = crate::windows_toast::show(
+            &d.title,
+            &d.desktop_body,
+            sound == WindowsSound::Banner,
+            d.price_image.as_ref(),
+        );
+        #[cfg(not(windows))]
+        let result = {
+            let mut n = notify_rust::Notification::new();
+            n.summary(&d.title).body(&d.desktop_body).appname("Opentern");
+            if d.sound {
+                n.sound_name(SOUND);
+            }
+            n.show().map(|_| ())
+        };
+        if let Err(e) = result {
             crate::diag::crumb(format!("desktop notification failed: {e}"));
         }
+    }
+    #[cfg(windows)]
+    if sound == WindowsSound::Price {
+        play_price_alert_sound();
     }
     if !d.webhook.trim().is_empty() {
         let json = serde_json::from_str::<serde_json::Value>(&d.body).is_ok();
@@ -203,13 +486,55 @@ fn deliver(d: &Delivery) {
     }
 }
 
+#[cfg(windows)]
+fn play_price_alert_sound() {
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::PathBuf;
+    use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_FILENAME, SND_NODEFAULT, SND_SYNC, SND_SYSTEM};
+    use windows_sys::core::w;
+
+    // Wait on the delivery thread so a daemon finishing its last alert does not cut the sound short.
+    let flags = SND_NODEFAULT | SND_SYNC | SND_SYSTEM;
+    let wav = std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("Opentern/Sounds/price-alert.wav"));
+    let played = price_sound_with_fallback(
+        || {
+            let Some(wav) = wav.filter(|p| p.is_absolute() && p.is_file()) else {
+                return false;
+            };
+            let filename: Vec<u16> = wav.as_os_str().encode_wide().chain([0]).collect();
+            // SAFETY: filename stays NUL-terminated and alive until synchronous playback returns.
+            unsafe { PlaySoundW(filename.as_ptr(), std::ptr::null_mut(), flags | SND_FILENAME) != 0 }
+        },
+        // SAFETY: the alias is a static NUL-terminated UTF-16 string; it needs no module.
+        || unsafe { PlaySoundW(w!("Notification.Default"), std::ptr::null_mut(), flags | SND_ALIAS) != 0 },
+    );
+    if !played {
+        crate::diag::crumb("couldn't play the Windows notification sound for a price alert");
+    }
+}
+
+#[cfg(windows)]
+fn price_sound_with_fallback(wav: impl FnOnce() -> bool, default: impl FnOnce() -> bool) -> bool {
+    wav() || default()
+}
+
 impl Alerts {
     pub fn load(store: &opentern_core::Store, scripts: std::path::PathBuf) -> Alerts {
         let list = store
             .alerts()
             .into_iter()
             .filter_map(|(id, json)| {
-                let mut a: Alert = serde_json::from_str(&json).ok()?;
+                let record: serde_json::Value = serde_json::from_str(&json).ok()?;
+                let legacy = record.get("triggered_level").is_none();
+                let mut a: Alert = serde_json::from_value(record).ok()?;
+                if legacy
+                    && !a.active
+                    && a.fired > 0
+                    && a.freq == Freq::Once
+                    && let Condition::Price { value, .. } = a.condition
+                {
+                    a.triggered_level = Some(value);
+                }
                 a.id = id;
                 Some((a, Watch::default()))
             })
@@ -225,6 +550,7 @@ impl Alerts {
             log,
             fed: HashMap::new(),
             subs: HashMap::new(),
+            cursors: HashMap::new(),
             seen: HashMap::new(),
             tx,
             delivery,
@@ -243,51 +569,157 @@ impl Alerts {
     }
 
     /// Saves an alert (new ones get their id) and keeps it in the list.
-    pub fn save(&mut self, store: &mut opentern_core::Store, mut a: Alert) {
+    pub fn save(&mut self, store: &mut opentern_core::Store, mut a: Alert) -> Option<i64> {
         if a.created == 0 {
             a.created = now_ms();
         }
-        let json = match serde_json::to_string(&a) {
-            Ok(j) => j,
-            Err(e) => {
-                crate::diag::crumb(format!("couldn't save an alert: {e}"));
-                return;
-            }
-        };
-        match store.save_alert(a.id, &json) {
+        let result = serde_json::to_string(&a)
+            .map_err(opentern_core::Error::from)
+            .and_then(|json| store.save_alert(a.id, &json));
+        match result {
             Ok(id) => {
                 a.id = id;
-                // Firing saves it too (its count): what it watches is the
-                // same then, and it keeps its memory, or "once per bar"
-                // fired again on the next price. An edit, or a resume,
-                // starts it afresh.
-                let same = |x: &Alert| {
-                    x.condition == a.condition
-                        && x.freq == a.freq
-                        && x.tf == a.tf
-                        && x.symbol == a.symbol
-                        && x.list == a.list
-                        && x.active == a.active
-                };
-                match self.list.iter_mut().find(|(x, _)| x.id == id) {
-                    Some((x, _)) if same(x) => *x = a,
-                    Some(slot) => {
-                        *slot = (a, Watch::default());
-                        self.fed.retain(|k, _| k.0 != id);
-                        self.seen.retain(|k, _| k.0 != id);
-                        self.subs.retain(|k, _| k.0 != id);
-                    }
-                    None => self.list.push((a, Watch::default())),
-                }
+                self.remember(id, Some(a));
+                Some(id)
             }
-            Err(e) => crate::diag::crumb(format!("couldn't save an alert: {e}")),
+            Err(e) => {
+                crate::diag::crumb(format!("couldn't save an alert: {e}"));
+                None
+            }
         }
     }
 
-    /// Feeds every active alert what it sees now (`probe`; a watchlist
-    /// alert asks the watcher for each of its symbols) and returns the ones
-    /// that fire, with a script's message if it has one. Expired alerts are
-    /// switched off and saved.
+    fn remember(&mut self, id: i64, alert: Option<Alert>) {
+        // Loaded in ascending id order; putting a deleted alert back keeps its place.
+        match (self.list.binary_search_by_key(&id, |(a, _)| a.id), alert) {
+            (Ok(i), Some(a)) => {
+                let (old, watch) = &mut self.list[i];
+                // Keeping the same input and trigger preserves once-per-bar, throttling
+                // and the last timestamped sample across a firing or a display-only edit.
+                let same_input = old.condition == a.condition
+                    && old.freq == a.freq
+                    && old.tf == a.tf
+                    && old.symbol == a.symbol
+                    && old.list == a.list
+                    && old.active == a.active
+                    && old.study_spec == a.study_spec;
+                *old = a;
+                if same_input {
+                    return;
+                }
+                *watch = Watch::default();
+            }
+            (Err(i), Some(a)) => self.list.insert(i, (a, Watch::default())),
+            (Ok(i), None) => {
+                self.list.remove(i);
+            }
+            (Err(_), None) => {}
+        }
+        self.cursors.remove(&id);
+        self.fed.retain(|k, _| k.0 != id);
+        self.seen.retain(|k, _| k.0 != id);
+        self.subs.retain(|k, _| k.0 != id);
+    }
+
+    /// Persist a single command atomically, then publish it and return its inverse.
+    fn apply_changes(
+        &mut self,
+        store: &mut opentern_core::Store,
+        changes: &[AlertChange],
+    ) -> opentern_core::Result<Vec<AlertChange>> {
+        use AlertChange::*;
+        let mut rows = Vec::new();
+        let mut updates = Vec::new();
+        let mut inverse = Vec::new();
+        for change in changes {
+            let id = change.id();
+            let current = self
+                .list
+                .binary_search_by_key(&id, |(a, _)| a.id)
+                .ok()
+                .map(|i| &self.list[i].0);
+            let (next, reverse) = match (change, current) {
+                (Remove(_), Some(a)) => (None, Restore(Box::new(a.clone()))),
+                (Restore(a), None) => (Some((**a).clone()), Remove(id)),
+                (Edit { from, to }, Some(a)) => {
+                    let next = revert_edit(a, from, to);
+                    if &next == a {
+                        continue;
+                    }
+                    let reverse = Edit {
+                        from: Box::new(next.clone()),
+                        to: Box::new(a.clone()),
+                    };
+                    (Some(next), reverse)
+                }
+                _ => continue,
+            };
+            rows.push((id, next.as_ref().map(serde_json::to_string).transpose()?));
+            updates.push((id, next));
+            inverse.push(reverse);
+        }
+        if !rows.is_empty() {
+            store.apply_alert_rows(&rows)?;
+            for (id, next) in updates {
+                self.remember(id, next);
+            }
+        }
+        Ok(inverse)
+    }
+
+    /// Only these observations may drive a price or drawing-level alert.
+    pub(crate) fn price_hits(
+        &mut self,
+        symbol: &str,
+        tf: &str,
+        update: opentern_data::alert_prices::Update,
+        now: i64,
+        drawing: impl Fn(&Alert) -> Option<Condition>,
+    ) -> Vec<(usize, PriceDecision)> {
+        let mut fired = Vec::new();
+        if !update.tick.fresh(now) {
+            return fired;
+        }
+        for (i, (alert, watch)) in self.list.iter_mut().enumerate() {
+            if !alert.active || alert.symbol != symbol || alert.tf != tf {
+                continue;
+            }
+            let level = match &alert.condition {
+                Condition::Price { value, .. } => *value,
+                Condition::Line { .. } => {
+                    let adjusted = drawing(alert);
+                    let Some(level) = adjusted
+                        .as_ref()
+                        .unwrap_or(&alert.condition)
+                        .line_price(update.tick.exchange_time_ms)
+                    else {
+                        continue;
+                    };
+                    level
+                }
+                _ => continue,
+            };
+            let point = DecisionTick {
+                tick: update.tick,
+                level,
+                bar_time_ms: update.bar_time_ms,
+                stream: update.stream,
+            };
+            if let Some(evidence) = self
+                .cursors
+                .entry(alert.id)
+                .or_default()
+                .observe(watch, alert, point, now)
+            {
+                fired.push((i, evidence));
+            }
+        }
+        fired
+    }
+
+    /// Feeds every active alert what it sees now (`probe`) and returns the
+    /// ones that fire, with a script's message if it has one. Expired
+    /// alerts are switched off and saved.
     pub fn evaluate(
         &mut self,
         store: &mut opentern_core::Store,
@@ -304,6 +736,9 @@ impl Alerts {
             }
             if a.expired(now) {
                 expired.push(i);
+                continue;
+            }
+            if matches!(a.condition, Condition::Price { .. } | Condition::Line { .. }) {
                 continue;
             }
             let id = a.id;
@@ -388,38 +823,76 @@ impl Alerts {
     pub fn fire(
         &mut self,
         store: &mut opentern_core::Store,
-        i: usize,
+        hit: Hit,
         price: f64,
-        script_message: String,
-        symbol: Option<&str>,
+        colors: [Rgba; 2],
+        decision: Option<PriceDecision>,
     ) -> Fired {
+        let Hit {
+            i,
+            message: script_message,
+            symbol,
+        } = hit;
         let now = now_ms();
-        let a = &mut self.list[i].0;
+        let (a, watch) = &mut self.list[i];
+        let price = decision.map_or(price, |d| d.current.tick.price);
+        let sample = decision
+            .map(|d| (d.current.tick.price, d.current.level))
+            .or_else(|| match &symbol {
+                Some(s) => self.subs.get(&(a.id, s.clone())).and_then(|w| w.firing_sample(a.freq)),
+                None => watch.firing_sample(a.freq),
+            });
+        let crossing_ink = CrossingInk::at_fire(a, sample, colors);
         a.fired += 1;
         a.last_fired = Some(now);
-        if a.freq == Freq::Once {
+        a.triggered_level = match a.condition {
+            Condition::Price { value, .. } => Some(value),
+            Condition::Line { .. } => sample.map(|(_, level)| level),
+            _ => None,
+        }
+        .filter(|v| v.is_finite());
+        if a.freq == Freq::Once || a.pause_after_fire {
             a.active = false;
         }
         let saved = a.clone();
         let mut a = a.clone();
         let list = a.list.as_ref().map(|l| l.name.clone());
         if let Some(s) = symbol {
-            a.symbol = s.to_string();
+            a.symbol = s;
         }
         let ticker = a.symbol.rsplit(':').next().unwrap_or(&a.symbol).to_string();
         let exchange = a.symbol.split_once(':').map(|x| x.0).unwrap_or("").to_string();
         let time = jiff::Timestamp::from_millisecond(now)
             .map(|t| t.to_string())
             .unwrap_or_default();
+        let generated = script_message.is_empty() && a.message.trim().is_empty();
+        let mut body_prices = Vec::new();
         let message = if !script_message.is_empty() {
             script_message
         } else if a.message.trim().is_empty() {
             format!("{} — {}", ticker, a.condition.summary())
         } else {
-            opentern_engine::alerts::fill_message(&a.message, &ticker, &exchange, &a.tf, price, &time)
+            let fill = |s: &str| opentern_engine::alerts::fill_message(s, &ticker, &exchange, &a.tf, price, &time);
+            if a.message.contains("{{close}}") {
+                let number = fill("{{close}}");
+                let mut text = String::new();
+                for (i, part) in a.message.split("{{close}}").enumerate() {
+                    if i > 0 {
+                        let start = text.len();
+                        text.push_str(&number);
+                        if price.is_finite() {
+                            body_prices.push(start..text.len());
+                        }
+                    }
+                    text.push_str(&fill(part));
+                }
+                text
+            } else {
+                fill(&a.message)
+            }
         };
         // Kept in English, sent in the interface's language.
-        let body = if message == format!("{ticker} — {}", a.condition.summary()) {
+        let body = if generated {
             format!("{ticker} — {}", condition(&a.condition))
         } else {
             message.clone()
@@ -435,6 +908,12 @@ impl Alerts {
             symbol: a.symbol.clone(),
             time: now,
             message: message.clone(),
+            generated: Some(generated),
+            level: a.triggered_level,
+            market_price: price.is_finite().then_some(price),
+            price_decision: decision,
+            crossing_ink,
+            body_prices,
         };
         if let Ok(j) = serde_json::to_string(&f)
             && let Err(e) = store.log_alert(a.id, now, &j)
@@ -451,11 +930,27 @@ impl Alerts {
                 .flatten()
                 .filter(|c| !c.trim().is_empty());
             let email = a.email.then(|| email_to(store)).flatten();
+            let copy = f.copy();
             let _ = tx.send(Delivery {
                 title: format!("Opentern: {name}"),
+                desktop_body: copy.render(false, true).0,
+                #[cfg(windows)]
+                price_image: crossing_ink.map(|ink| {
+                    (
+                        store.dir().join("cache/alert-price-cards"),
+                        crate::toast_prices::PriceBadge {
+                            color: ink.color(),
+                            level: copy.level,
+                            market: copy.market,
+                            caption: copy.render(false, false).0,
+                        },
+                    )
+                }),
                 body,
                 notify: a.notify,
                 sound: a.sound,
+                #[cfg(windows)]
+                price_alert: matches!(a.condition, Condition::Price { .. } | Condition::Line { .. }),
                 webhook: a.webhook.clone(),
                 telegram_chat: chat,
                 email,
@@ -526,20 +1021,9 @@ fn condition_on(ticker: &str, c: &Condition) -> String {
     }
 }
 
-fn num(v: f64) -> String {
+pub(crate) fn num(v: f64) -> String {
     let s = format!("{v:.8}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
-}
-
-/// A fired alert's message as people read it: the default one ("BTCUSDT —
-/// Price crossing 81650") is kept in English and translated here; the
-/// user's own and a script's stay as written.
-pub(crate) fn shown(symbol: &str, message: &str) -> String {
-    let ticker = symbol.rsplit(':').next().unwrap_or(symbol);
-    match message.split_once(" — ") {
-        Some((t, rest)) if t == ticker => format!("{t} — {}", trm(rest)),
-        _ => message.to_string(),
-    }
 }
 
 /// The email settings, if they're filled in.
@@ -566,7 +1050,31 @@ impl App {
     /// symbol's details and, for plot and script alerts, the study.
     pub(crate) fn save_alert(&mut self, mut a: Alert) {
         self.fill_alert_context(&mut a);
-        self.alerts.save(&mut self.store, a);
+        let before = self
+            .alerts
+            .list
+            .iter()
+            .find(|(old, _)| old.id == a.id)
+            .map(|(old, _)| old.clone());
+        if let Some(old) = &before
+            && ((!old.active && a.active) || old.condition != a.condition)
+        {
+            a.triggered_level = None;
+        }
+        if before.as_ref() == Some(&a) {
+            return;
+        }
+        let after = before.as_ref().map(|_| Box::new(a.clone()));
+        if let Some(id) = self.alerts.save(&mut self.store, a) {
+            let inverse = match (before, after) {
+                (Some(old), Some(saved)) => AlertChange::Edit {
+                    from: saved,
+                    to: Box::new(old),
+                },
+                _ => AlertChange::Remove(id),
+            };
+            self.chart.push_alert_undo(vec![inverse]);
+        }
     }
 
     /// Fills an alert's symbol details and study from the charts showing
@@ -615,87 +1123,112 @@ impl App {
     pub(crate) fn alert_lines(&mut self) {
         use std::hash::{Hash, Hasher};
         let on = self.chart.style.alert_lines || self.chart.style.alert_tags;
+        let show_triggered = self.chart.style.triggered_alert_lines;
         let price_alerts = || {
-            self.alerts.list.iter().filter_map(|(a, _)| match a.condition {
-                Condition::Price { value, .. } if on && a.active && a.symbol == self.chart.symbol.id => {
-                    Some((a, value))
+            self.alerts.list.iter().filter_map(|(a, _)| {
+                if a.symbol != self.chart.symbol.id {
+                    return None;
                 }
-                _ => None,
+                if show_triggered && let Some(level) = a.triggered_level {
+                    return Some((a, level, true));
+                }
+                match a.condition {
+                    Condition::Price { value, .. } if on && a.active => Some((a, value, false)),
+                    _ => None,
+                }
             })
         };
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        for (a, value) in price_alerts() {
-            (a.id, value.to_bits(), &a.name, &a.message, &a.condition.summary()).hash(&mut h);
+        for (a, value, triggered) in price_alerts() {
+            (
+                a.id,
+                value.to_bits(),
+                triggered,
+                a.active,
+                a.keep_triggered_line,
+                a.fired,
+                &a.name,
+                &a.message,
+                &a.condition.summary(),
+            )
+                .hash(&mut h);
         }
         let sig = h.finish();
         if sig == self.chart.alerts_sig {
             return;
         }
         let lines = price_alerts()
-            .map(|(a, value)| crate::chart::AlertLine {
+            .map(|(a, price, triggered)| crate::chart::AlertLine {
                 id: a.id,
-                price: value,
-                label: title(a).map_or_else(|| condition(&a.condition), str::to_string),
+                price,
+                triggered,
+                hover_generation: (triggered && !a.keep_triggered_line).then_some(a.fired),
+                movable: a.active && matches!(a.condition, Condition::Price { .. }),
+                label: if triggered {
+                    format!(
+                        "{} · {}",
+                        tr("Triggered"),
+                        title(a).map_or_else(|| condition(&a.condition), str::to_string)
+                    )
+                } else {
+                    title(a).map_or_else(|| condition(&a.condition), str::to_string)
+                },
             })
             .collect();
         self.chart.alerts = lines;
         self.chart.alerts_sig = sig;
     }
 
-    /// An alert line or tag dragged to `price`: the alert watches that
-    /// price now, and undo puts the old one back.
-    pub(crate) fn move_alert(&mut self, id: i64, price: f64) {
-        if let Some(was) = self.set_alert_price(id, price)
-            && was != price
-        {
-            self.chart.push_alert_undo(id, was);
+    /// Acknowledge just the firing that was actually seen. Do not add a mouse
+    /// gesture to the undo stack or discard its redo branch.
+    pub(crate) fn acknowledge_alert_line(&mut self, id: i64, generation: u32) {
+        let Some((alert, _)) = self.alerts.list.iter().find(|(a, _)| a.id == id) else {
+            return;
+        };
+        if alert.keep_triggered_line || alert.fired != generation || alert.triggered_level.is_none() {
+            return;
         }
+        let mut updated = alert.clone();
+        updated.triggered_level = None;
+        self.alerts.save(&mut self.store, updated);
     }
 
-    /// Sets a price alert's price; the price it had, or none when there's
-    /// no such price alert.
-    fn set_alert_price(&mut self, id: i64, price: f64) -> Option<f64> {
-        let (a, _) = self.alerts.list.iter().find(|(a, _)| a.id == id)?;
-        let mut a = a.clone();
-        let Condition::Price { value, .. } = &mut a.condition else {
-            return None;
+    pub(crate) fn move_alert(&mut self, id: i64, price: f64) {
+        let Some((a, _)) = self.alerts.list.iter().find(|(a, _)| a.id == id) else {
+            return;
         };
-        let was = std::mem::replace(value, price);
-        if was != price {
+        let mut a = a.clone();
+        if let Condition::Price { value, .. } = &mut a.condition
+            && *value != price
+        {
+            *value = price;
             self.save_alert(a);
         }
-        Some(was)
     }
 
-    /// Ctrl+Z (and the top bar's Undo): the chart's last step back, a
-    /// drawing change or an alert moved on the chart. An alert deleted since
-    /// is skipped, so a press always undoes something if it can.
     pub(crate) fn undo_step(&mut self) {
-        while let Some(step) = self.chart.undo() {
-            match step {
-                crate::chart::Undone::Drawings => return,
-                crate::chart::Undone::AlertPrice(id, price) => {
-                    if let Some(was) = self.set_alert_price(id, price) {
-                        self.chart.kept_alert(true, id, was);
-                        return;
-                    }
-                }
-            }
-        }
+        self.apply_history(true);
     }
 
-    /// Ctrl+Y (and the top bar's Redo), the same way.
     pub(crate) fn redo_step(&mut self) {
-        while let Some(step) = self.chart.redo() {
-            match step {
-                crate::chart::Undone::Drawings => return,
-                crate::chart::Undone::AlertPrice(id, price) => {
-                    if let Some(was) = self.set_alert_price(id, price) {
-                        self.chart.kept_alert(false, id, was);
-                        return;
-                    }
+        self.apply_history(false);
+    }
+
+    fn apply_history(&mut self, undo: bool) {
+        loop {
+            let step = if undo { self.chart.undo() } else { self.chart.redo() };
+            let Some(crate::chart::Undone::Alerts(changes)) = step else {
+                return;
+            };
+            match self.alerts.apply_changes(&mut self.store, &changes) {
+                Ok(inverse) if inverse.is_empty() => continue,
+                Ok(inverse) => self.chart.kept_alert(undo, inverse),
+                Err(e) => {
+                    crate::diag::crumb(format!("couldn't apply alert history: {e}"));
+                    self.chart.kept_alert(!undo, changes);
                 }
             }
+            return;
         }
     }
 
@@ -727,21 +1260,32 @@ impl App {
         ui.painter().galley(r.center() - gal.size() / 2.0, gal, t.neg);
         let resp = resp
             .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(tr("Delete every alert. This can't be undone."));
+            .on_hover_text(tr("Delete all alerts"));
         if resp.clicked() {
             ui.data_mut(|d| d.remove::<f64>(id));
-            let ids: Vec<i64> = self.alerts.list.iter().map(|(a, _)| a.id).collect();
-            for id in ids {
-                self.delete_alert(id);
-            }
+            self.delete_all_alerts();
         }
     }
 
     pub(crate) fn delete_alert(&mut self, id: i64) {
-        if let Err(e) = self.store.delete_alert(id) {
-            crate::diag::crumb(format!("couldn't delete an alert: {e}"));
+        self.remove_alerts(&[AlertChange::Remove(id)]);
+    }
+
+    pub(crate) fn delete_all_alerts(&mut self) {
+        let changes: Vec<_> = self
+            .alerts
+            .list
+            .iter()
+            .map(|(a, _)| AlertChange::Remove(a.id))
+            .collect();
+        self.remove_alerts(&changes);
+    }
+
+    fn remove_alerts(&mut self, changes: &[AlertChange]) {
+        match self.alerts.apply_changes(&mut self.store, changes) {
+            Ok(inverse) => self.chart.push_alert_undo(inverse),
+            Err(e) => crate::diag::crumb(format!("couldn't delete alerts: {e}")),
         }
-        self.alerts.list.retain(|(a, _)| a.id != id);
     }
 
     /// Whether the active chart can answer for this alert itself: its
@@ -757,7 +1301,7 @@ impl App {
             // Counted in the alert's own bars: the chart's, when it shows
             // that interval and isn't replaying.
             Condition::Move { .. } => a.tf == self.chart.tf.label() && !self.chart.replaying(),
-            _ => true,
+            Condition::Price { .. } | Condition::Line { .. } => false,
         }
     }
 
@@ -778,18 +1322,7 @@ impl App {
             bucket(&a.tf, now)
         };
         match &a.condition {
-            Condition::Price { value, .. } => Probe::Values(price, *value, b),
-            Condition::Line { drawing, .. } => {
-                // Follow the drawing if it moved.
-                let cond = match drawing.and_then(|id| self.chart.drawings.iter().find(|d| d.id == id)) {
-                    Some(d) => line_condition(d, opentern_engine::alerts::Op::Crossing).unwrap_or(a.condition.clone()),
-                    None => a.condition.clone(),
-                };
-                match cond.line_price(now) {
-                    Some(l) => Probe::Values(price, l, b),
-                    None => Probe::Nothing,
-                }
-            }
+            Condition::Price { .. } | Condition::Line { .. } => Probe::Nothing,
             Condition::Plot { uid, plot, value, .. } => {
                 let v = self
                     .chart
@@ -869,6 +1402,7 @@ impl App {
             let _ = hub.send(r);
         });
         let now = now_ms();
+        self.drain_price_alerts();
         let mut probes: HashMap<i64, crate::watcher::Probe> = self
             .alerts
             .list
@@ -882,22 +1416,60 @@ impl App {
                 Some(p) => p,
                 None => w.probe(a, now),
             });
-        for h in fire {
-            self.fire_alert(h.i, h.message, h.symbol);
+        for hit in fire {
+            if self.alerts.list[hit.i].0.active {
+                self.fire_alert(hit, None);
+            }
         }
     }
 
-    fn fire_alert(&mut self, i: usize, script_message: String, on: Option<String>) {
-        let symbol = on.clone().unwrap_or_else(|| self.alerts.list[i].0.symbol.clone());
-        let price = self
-            .last_price(&symbol)
-            .or_else(|| self.alerts.watcher.price(&symbol))
+    pub(crate) fn drain_price_alerts(&mut self) {
+        for (symbol, tf, batch) in self.alerts.watcher.price_batches() {
+            for update in batch {
+                let chart = &self.chart;
+                let hits = self.alerts.price_hits(&symbol, &tf, update, now_ms(), |a| {
+                    if chart.symbol.id == symbol
+                        && let Condition::Line {
+                            drawing: Some(id), op, ..
+                        } = &a.condition
+                    {
+                        chart
+                            .drawings
+                            .iter()
+                            .find(|d| d.id == *id)
+                            .and_then(|d| line_condition(d, *op))
+                    } else {
+                        None
+                    }
+                });
+                for (i, decision) in hits {
+                    self.fire_alert(Hit::price(i), Some(decision));
+                }
+            }
+        }
+    }
+
+    fn fire_alert(&mut self, hit: Hit, decision: Option<PriceDecision>) {
+        let alert = &self.alerts.list[hit.i].0;
+        let symbol = hit.symbol.as_deref().unwrap_or(&alert.symbol);
+        let price = decision
+            .map(|d| d.current.tick.price)
+            .or_else(|| self.last_price(symbol))
+            .or_else(|| self.alerts.watcher.price(symbol))
             .unwrap_or(f64::NAN);
-        let f = self
-            .alerts
-            .fire(&mut self.store, i, price, script_message, on.as_deref());
-        let body = shown(&f.symbol, &f.message);
-        self.notify(crate::icons::ph::ALARM, &f.name, &body, None);
+        let live = std::iter::once(&self.chart)
+            .chain(self.slots.iter().flatten().map(|s| &s.chart))
+            .map(|c| (c.symbol.id.as_str(), c.tf, &c.style));
+        let saved = self
+            .ws
+            .list
+            .iter()
+            .filter_map(|ws| ws.saved.as_ref())
+            .flat_map(alert_text::saved_charts);
+        let colors = alert_text::palette(symbol, &alert.tf, live.chain(saved));
+        let f = self.alerts.fire(&mut self.store, hit, price, colors, decision);
+        let (body, ink) = f.display(false);
+        self.notify_firing(&f.name, &body, ink);
         self.egui_ctx.request_repaint();
     }
 
@@ -914,7 +1486,7 @@ impl App {
         } else {
             msg!("{n} alerts fired while Opentern was closed")
         };
-        self.notify(crate::icons::ph::ALARM, &title, "", None);
+        self.notify_firing(&title, "", None);
     }
 
     /// The window is closing: alerts carry on in the background process
@@ -1018,7 +1590,11 @@ impl App {
                 // room above and below. With neither, the ticker is the title.
                 let (y1, y2, y3) = (r.top() + 19.0, r.top() + 38.0, r.top() + 55.0);
                 p.circle_filled(pos2(r.left() + 13.0, y1), 3.5, c);
-                let ticker = a.symbol.rsplit(':').next().unwrap_or(&a.symbol);
+                let ticker = a
+                    .list
+                    .as_ref()
+                    .map(|list| list.name.as_str())
+                    .unwrap_or_else(|| a.symbol.rsplit(':').next().unwrap_or(&a.symbol));
                 let (name, what) = match title(a) {
                     Some(m) => (m.to_string(), condition_on(ticker, &a.condition)),
                     None => (ticker.to_string(), condition(&a.condition)),
@@ -1033,6 +1609,12 @@ impl App {
                 p.text(pos2(r.left() + 26.0, y2), Align2::LEFT_CENTER, what, font, t.text2);
                 let (line, c) = match self.alerts.watcher.error(a.id) {
                     Some(e) if a.active => (trm(e).into_owned(), t.warn),
+                    _ if a.active
+                        && matches!(a.condition, Condition::Price { .. } | Condition::Line { .. })
+                        && !self.alerts.cursors.get(&a.id).is_some_and(|c| c.has_fresh_tick(now)) =>
+                    {
+                        (tr("Waiting for a fresh timestamped price").into(), t.text3)
+                    }
                     _ => (trf!("{state} · {} · fired {}×", tr(a.freq.name()), a.fired), t.text3),
                 };
                 p.text(
@@ -1139,12 +1721,41 @@ impl App {
                     let name = crate::format::elide_to(p, &f.name, &font, r.width() - tw - 30.0);
                     p.text(pos2(r.left() + 10.0, y1), Align2::LEFT_CENTER, name, font, t.text);
                     let font = theme::regular(12.5);
-                    let message = shown(&f.symbol, &f.message);
-                    let what = crate::format::elide_to(p, &message, &font, r.width() - 20.0);
-                    p.text(pos2(r.left() + 10.0, y2), Align2::LEFT_CENTER, &what, font, t.text2);
-                    // Cut short: the whole message on hover.
-                    if what != message {
-                        resp.on_hover_text(message);
+                    let (message, ink) = f.display(true);
+                    let mut job = text_job(&message, ink.as_ref(), font.clone(), t.text2);
+                    job.wrap.max_width = (r.width() - 20.0).max(1.0);
+                    job.wrap.max_rows = 1;
+                    job.wrap.break_anywhere = true;
+                    let line = p.layout_job(job);
+                    let clipped = line.elided;
+                    p.galley(pos2(r.left() + 10.0, y2 - line.size().y * 0.5), line, t.text2);
+                    if clipped || f.price_decision.is_some() {
+                        resp.on_hover_ui(|ui| {
+                            ui.label(text_job(&message, ink.as_ref(), font, t.text2));
+                            if let Some(d) = f.price_decision {
+                                for (label, p) in [("Previous tick", d.previous), ("Trigger tick", Some(d.current))] {
+                                    if let Some(p) = p {
+                                        let time = jiff::Timestamp::from_millisecond(p.tick.exchange_time_ms)
+                                            .map(|s| {
+                                                format!(
+                                                    "{}.{:03} {}",
+                                                    s.to_zoned(tz.clone()).strftime("%Y-%m-%d %H:%M:%S"),
+                                                    p.tick.exchange_time_ms.rem_euclid(1000),
+                                                    s.to_zoned(tz.clone()).strftime("%Z")
+                                                )
+                                            })
+                                            .unwrap_or_else(|_| p.tick.exchange_time_ms.to_string());
+                                        ui.label(format!(
+                                            "{}  {} · {} · {:?}",
+                                            tr(label),
+                                            num(p.tick.price),
+                                            time,
+                                            p.tick.source
+                                        ));
+                                    }
+                                }
+                            }
+                        });
                     }
                 }
             });
@@ -1188,6 +1799,159 @@ mod tests {
 
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    fn windows_alert_sound_has_one_playback_path_with_or_without_a_banner() {
+        use WindowsSound::*;
+        for notify in [false, true] {
+            assert_eq!(windows_sound(notify, true, true), Price);
+            assert_eq!(windows_sound(notify, false, true), Silent);
+            assert_eq!(windows_sound(notify, false, false), Silent);
+        }
+        assert_eq!(windows_sound(true, true, false), Banner);
+        assert_eq!(windows_sound(false, true, false), Silent);
+        assert!(price_sound_with_fallback(|| true, || panic!("played twice")));
+        assert!(price_sound_with_fallback(|| false, || true));
+        assert!(!price_sound_with_fallback(|| false, || false));
+    }
+
+    #[test]
+    fn old_alert_history_retains_its_text_and_does_not_invent_a_direction() {
+        let old = |message: &str| {
+            serde_json::from_value::<Fired>(serde_json::json!({
+                "alert_id": 9, "name": "TST", "symbol": "TEST:TST", "time": 1, "message": message
+            }))
+            .unwrap()
+        };
+        let (text, ink) = old("TST — Price crossing 10").display(false);
+        assert_eq!(text, "Crossing 10");
+        assert!(ink.is_none());
+        let (text, ink) = old("check 10\nthen 11").display(false);
+        assert_eq!(text, "check 10\nthen 11");
+        assert!(ink.is_none());
+        let mut up = old("TST — Price crossing 10");
+        up.level = Some(10.0);
+        up.market_price = Some(10.5);
+        up.crossing_ink = Some(CrossingInk::Up(Rgba(0xff0011)));
+        let (text, ink) = up.display(false);
+        assert_eq!(text, "Crossing up 10 · Market price 10.5");
+        let ink = ink.unwrap();
+        assert_eq!(
+            ink.ranges.iter().map(|r| &text[r.clone()]).collect::<Vec<_>>(),
+            ["10", "10.5"]
+        );
+    }
+
+    #[test]
+    fn triggered_alert_lines_acknowledge_only_a_visited_unpinned_firing() {
+        use crate::drive::Driver;
+        use opentern_engine::alerts::Op;
+        let mut d = Driver::new("alert-visited-generations");
+        d.app.chart.style.triggered_alert_lines = true;
+        let scale = &d.app.chart.panes[0].scale;
+        let levels = [scale.lo * 0.7 + scale.hi * 0.3, scale.lo * 0.3 + scale.hi * 0.7];
+        for (i, level) in levels.into_iter().enumerate() {
+            d.app.save_alert(Alert {
+                symbol: d.app.chart.symbol.id.clone(),
+                active: false,
+                fired: 1,
+                triggered_level: Some(level),
+                keep_triggered_line: i == 1,
+                condition: Condition::Price {
+                    op: Op::Crossing,
+                    value: level,
+                },
+                notify: false,
+                sound: false,
+                ..Alert::default()
+            });
+        }
+        for _ in 0..3 {
+            d.frame(vec![]);
+        }
+        let tag = |d: &Driver, idx: usize| {
+            let id = d.app.alerts.list[idx].0.id;
+            d.app
+                .chart_ui
+                .alert_tags
+                .iter()
+                .find(|(tag, _)| *tag == id)
+                .expect("a triggered price tag")
+                .1
+                .center()
+        };
+        let away = d.at(0.5, 0.05);
+        d.move_to(away);
+        assert!(d.app.alerts.list.iter().all(|(a, _)| a.triggered_level.is_some()));
+        d.move_to(tag(&d, 1));
+        d.move_to(away);
+        assert_eq!(d.app.alerts.list[1].0.triggered_level, Some(levels[1]), "pinned");
+        d.move_to(tag(&d, 0));
+        assert_eq!(
+            d.app.alerts.list[0].0.triggered_level,
+            Some(levels[0]),
+            "still hovering"
+        );
+        d.move_to(away);
+        assert_eq!(d.app.alerts.list[0].0.triggered_level, None);
+        assert_eq!(d.app.alerts.list[0].0.fired, 1);
+        assert_eq!(d.app.alerts.list[1].0.triggered_level, Some(levels[1]));
+    }
+
+    #[test]
+    fn watchlist_alerts_undo_and_redo_as_one_delete_all_step() {
+        use crate::drive::Driver;
+        use opentern_engine::alerts::{Dir, ListTarget};
+        let mut d = Driver::new("alert-list-undo-history");
+        let list = ListTarget {
+            name: "Mine".into(),
+            symbols: vec![opentern_core::Symbol::bare("TEST:AAA")],
+        };
+        d.app.save_alert(Alert {
+            list: Some(list.clone()),
+            condition: Condition::Move {
+                dir: Dir::Up,
+                pct: 5.0,
+                bars: 1,
+            },
+            freq: Freq::OncePerBar,
+            fired: 3,
+            last_fired: Some(19),
+            active: false,
+            notify: false,
+            sound: false,
+            ..Alert::default()
+        });
+        let orig = d.app.alerts.list[0].0.clone();
+        d.app.undo_step();
+        assert!(d.app.alerts.list.is_empty());
+        d.app.redo_step();
+        assert_eq!(d.app.alerts.list[0].0, orig);
+        let mut edit = orig.clone();
+        edit.list.as_mut().unwrap().name = "Other".into();
+        d.app.save_alert(edit.clone());
+        d.app.undo_step();
+        assert_eq!(d.app.alerts.list[0].0, orig);
+        d.app.redo_step();
+        assert_eq!(d.app.alerts.list[0].0, edit);
+        d.app.save_alert(Alert {
+            active: false,
+            notify: false,
+            sound: false,
+            ..Alert::default()
+        });
+        let states: Vec<_> = d.app.alerts.list.iter().map(|(a, _)| a.clone()).collect();
+        d.app.delete_all_alerts();
+        assert!(d.app.store.alerts().is_empty());
+        d.app.undo_step();
+        assert_eq!(
+            d.app.alerts.list.iter().map(|(a, _)| a.clone()).collect::<Vec<_>>(),
+            states
+        );
+        d.app.redo_step();
+        assert!(d.app.store.alerts().is_empty());
+    }
+
     /// An alert that fired keeps its memory: "once per bar" means once,
     /// though firing saves it (its count).
     #[test]
@@ -1206,14 +1970,29 @@ mod tests {
                     value: 10.0,
                 },
                 freq: Freq::OncePerBar,
+                notify: false,
+                sound: false,
                 ..Alert::default()
             },
         );
         let bar = bucket("1h", now_ms());
         let mut fired = 0;
-        for price in [11.0, 11.5, 12.0, 12.5] {
-            for h in alerts.evaluate(&mut store, |_, _, _| crate::watcher::Probe::Values(price, 10.0, bar)) {
-                alerts.fire(&mut store, h.i, price, h.message, None);
+        let now = now_ms();
+        for (seq, price) in [11.0, 11.5, 12.0, 12.5].into_iter().enumerate() {
+            let tick = opentern_core::price_tick::PriceTick {
+                price,
+                exchange_time_ms: now + seq as i64,
+                source: opentern_core::price_tick::PriceSource::BinanceSpotAggTrade,
+                sequence: Some(seq as i64),
+            };
+            let update = opentern_data::alert_prices::Update {
+                tick,
+                bar_time_ms: bar,
+                stream: 1,
+            };
+            for (i, decision) in alerts.price_hits("TEST:X", "1h", update, tick.exchange_time_ms, |_| None) {
+                let colors = alert_text::background_colors(None, &alerts.list[i].0);
+                alerts.fire(&mut store, Hit::price(i), price, colors, Some(decision));
                 fired += 1;
             }
         }
@@ -1246,6 +2025,8 @@ mod tests {
                     name: "Mine".into(),
                     symbols: syms.clone(),
                 }),
+                notify: false,
+                sound: false,
                 ..Alert::default()
             },
         );
@@ -1283,7 +2064,8 @@ mod tests {
         let hits = alerts.evaluate(&mut store, |a, w, now| w.probe(a, now));
         let on: Vec<_> = hits.iter().map(|h| h.symbol.clone()).collect();
         assert_eq!(on, [Some("TEST:AAA".to_string())]);
-        let f = alerts.fire(&mut store, hits[0].i, 108.0, String::new(), hits[0].symbol.as_deref());
+        let colors = alert_text::background_colors(None, &alerts.list[hits[0].i].0);
+        let f = alerts.fire(&mut store, hits.into_iter().next().unwrap(), 108.0, colors, None);
         assert_eq!(f.symbol, "TEST:AAA");
         assert!(f.message.starts_with("AAA — Moving up 5%"), "{}", f.message);
         // The alert itself still covers the whole list.

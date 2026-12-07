@@ -2,6 +2,7 @@
 //! history and stream live bars; a local cache keeps what's been
 //! downloaded; the resampler builds any interval from a shorter one.
 
+pub mod alert_prices;
 pub mod alpaca;
 pub mod binance;
 pub mod book;
@@ -29,6 +30,7 @@ pub mod okx;
 pub mod overview;
 pub mod provider;
 pub mod resample;
+pub mod treasury;
 pub mod upstox;
 pub mod yahoo;
 

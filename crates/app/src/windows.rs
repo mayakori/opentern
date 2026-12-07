@@ -130,6 +130,14 @@ impl App {
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(full.shrink(1.0)));
         child.set_clip_rect(full);
         self.with_slot(i, |a| a.chart_area_in(&mut child, &t));
+        if self.cursor_alert_requested {
+            if let Some(pos) = self.alert_pointer(&ctx)
+                && ctx.layer_id_at(pos) == Some(child.layer_id())
+            {
+                self.alert_at_hovered_price(i, pos);
+            }
+            self.finish_cursor_alert();
+        }
         if !had && self.overlay_open() {
             self.multi.overlay_in = vp;
         }

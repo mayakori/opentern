@@ -59,6 +59,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Live {
     /// The forming (or just-closed) bar of the streamed interval.
     Bar(Bar),
+    /// A price and its market/provider timestamp from the same source message.
+    Price(opentern_core::price_tick::PriceTick),
     /// Nothing arrived for a moment: a chance to handle requests.
     Idle,
 }
@@ -72,6 +74,18 @@ pub trait Provider: Send + Sync {
     fn since(&self, sym: &Symbol, tf: Timeframe, start: i64) -> Result<Vec<Bar>>;
     /// Up to `n` bars older than `end`; empty when history runs out.
     fn before(&self, sym: &Symbol, tf: Timeframe, end: i64, n: usize) -> Result<Vec<Bar>>;
+    fn timestamped_prices(
+        &self,
+        sym: &Symbol,
+        tf: Timeframe,
+        sink: &mut dyn FnMut(Option<opentern_core::price_tick::PriceTick>) -> bool,
+    ) -> Result<()> {
+        self.stream(sym, tf, &mut |item| match item {
+            Live::Price(t) => sink(Some(t)),
+            _ => sink(None),
+        })
+    }
+
     /// Streams the forming bar until `sink` returns false or the connection
     /// drops (then the caller reconnects).
     fn stream(&self, sym: &Symbol, tf: Timeframe, sink: &mut dyn FnMut(Live) -> bool) -> Result<()>;

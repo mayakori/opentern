@@ -1760,9 +1760,6 @@ msgstr "Excluir todos"
 msgid "Delete all alerts"
 msgstr "Excluir todos os alertas"
 
-msgid "Delete every alert. This can't be undone."
-msgstr "Exclui todos os alertas. Não dá para desfazer."
-
 msgid "Delete folder (if empty)"
 msgstr "Excluir pasta (se vazia)"
 
@@ -2875,6 +2872,9 @@ msgstr "Manter texto"
 msgid "Keep the tool"
 msgstr "Manter a ferramenta"
 
+msgid "Keep triggered line"
+msgstr "Manter a linha após o disparo"
+
 msgid "Keeps what's here and updates anything with the same name. A backup is saved first."
 msgstr "Mantém o que já existe e atualiza o que tiver o mesmo nome. Um backup é salvo antes."
 
@@ -3832,6 +3832,7 @@ msgstr "Mais nove ferramentas de desenho"
 msgid "No alerts yet"
 msgstr "Nenhum alerta ainda"
 
+#, message
 msgid "No bars came back."
 msgstr "Nenhuma barra recebida."
 
@@ -4420,6 +4421,9 @@ msgstr "Padrões"
 
 msgid "Pause"
 msgstr "Pausar"
+
+msgid "Pause after trigger"
+msgstr "Pausar após o disparo"
 
 msgid "Pause alerts"
 msgstr "Pausar alertas"
@@ -6463,6 +6467,9 @@ msgstr "Gatilho"
 msgid "Triggered"
 msgstr "Disparado"
 
+msgid "Triggered alert lines"
+msgstr "Linhas de alertas disparados"
+
 msgid "Triple EMA"
 msgstr "EMA tripla"
 
@@ -6789,6 +6796,9 @@ msgstr "Aguardando neste preço"
 
 msgid "Waiting for Windows"
 msgstr "Aguardando o Windows"
+
+msgid "Waiting for a fresh timestamped price"
+msgstr "Aguardando um preço recente com registro de horário"
 
 msgid "Waiting for the other device"
 msgstr "Aguardando o outro dispositivo"

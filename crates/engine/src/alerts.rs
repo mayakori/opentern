@@ -272,6 +272,12 @@ pub struct Alert {
     pub created: i64,
     pub fired: u32,
     pub last_fired: Option<i64>,
+    /// Optionally stop a recurring alert after its next firing.
+    pub pause_after_fire: bool,
+    /// The price condition's level at its most recent firing, until rearmed.
+    pub triggered_level: Option<f64>,
+    /// Keep this alert's fired level on the chart after the pointer leaves it.
+    pub keep_triggered_line: bool,
     /// The symbol's details, so it can be watched with no chart open.
     pub sym: Option<opentern_core::Symbol>,
     /// Plot and script alerts: the study to run when it isn't on a chart.
@@ -320,6 +326,9 @@ impl Default for Alert {
             created: 0,
             fired: 0,
             last_fired: None,
+            pause_after_fire: false,
+            triggered_level: None,
+            keep_triggered_line: false,
             sym: None,
             study_spec: None,
             list: None,
@@ -353,6 +362,16 @@ pub struct Watch {
 }
 
 impl Watch {
+    /// Rebase after a feed gap without discarding frequency throttles.
+    pub fn reset_samples(&mut self) {
+        self.prev=None; self.last_in_bucket=None; self.prev_close=None;
+    }
+    /// The actual pair used by the successful check, including the finished bar
+    /// when the next bar has already opened on the opposite side of the level.
+    pub fn firing_sample(&self, freq: Freq) -> Option<(f64, f64)> {
+        if freq == Freq::OncePerBarClose { self.prev_close } else { self.prev }
+    }
+
     /// Feeds the current (value, level) at time `now`, in bar `bucket`
     /// (the open time of the alert's interval bar). Returns whether the
     /// alert fires. Turning a fired `Once` alert off is the caller's job.

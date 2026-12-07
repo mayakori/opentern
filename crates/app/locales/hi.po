@@ -1760,9 +1760,6 @@ msgstr "सभी हटाएँ"
 msgid "Delete all alerts"
 msgstr "सभी अलर्ट हटाएँ"
 
-msgid "Delete every alert. This can't be undone."
-msgstr "हर अलर्ट हटाता है। इसे वापस नहीं लिया जा सकता।"
-
 msgid "Delete folder (if empty)"
 msgstr "फ़ोल्डर हटाएँ (अगर खाली हो)"
 
@@ -2875,6 +2872,9 @@ msgstr "टेक्स्ट रखें"
 msgid "Keep the tool"
 msgstr "टूल बना रहे"
 
+msgid "Keep triggered line"
+msgstr "ट्रिगर होने के बाद रेखा बनाए रखें"
+
 msgid "Keeps what's here and updates anything with the same name. A backup is saved first."
 msgstr "मौजूद चीज़ें रखता है और समान नाम वाली अपडेट करता है। पहले बैकअप सहेजा जाता है।"
 
@@ -3832,6 +3832,7 @@ msgstr "नौ और ड्रॉइंग टूल"
 msgid "No alerts yet"
 msgstr "अभी कोई अलर्ट नहीं"
 
+#, message
 msgid "No bars came back."
 msgstr "कोई बार नहीं आया।"
 
@@ -4420,6 +4421,9 @@ msgstr "पैटर्न"
 
 msgid "Pause"
 msgstr "रोकें"
+
+msgid "Pause after trigger"
+msgstr "ट्रिगर होने के बाद रोकें"
 
 msgid "Pause alerts"
 msgstr "अलर्ट रोकें"
@@ -6463,6 +6467,9 @@ msgstr "ट्रिगर"
 msgid "Triggered"
 msgstr "चल चुका"
 
+msgid "Triggered alert lines"
+msgstr "ट्रिगर हुए अलर्ट की रेखाएँ"
+
 msgid "Triple EMA"
 msgstr "ट्रिपल EMA"
 
@@ -6789,6 +6796,9 @@ msgstr "इस भाव पर इंतज़ार"
 
 msgid "Waiting for Windows"
 msgstr "Windows की प्रतीक्षा"
+
+msgid "Waiting for a fresh timestamped price"
+msgstr "समय-मुद्रा वाले नए भाव की प्रतीक्षा है"
 
 msgid "Waiting for the other device"
 msgstr "दूसरे डिवाइस की प्रतीक्षा"

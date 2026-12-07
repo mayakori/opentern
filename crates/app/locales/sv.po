@@ -1760,9 +1760,6 @@ msgstr "Ta bort alla"
 msgid "Delete all alerts"
 msgstr "Ta bort alla larm"
 
-msgid "Delete every alert. This can't be undone."
-msgstr "Tar bort alla larm. Det går inte att ångra."
-
 msgid "Delete folder (if empty)"
 msgstr "Ta bort mappen (om den är tom)"
 
@@ -2875,6 +2872,9 @@ msgstr "Behåll text"
 msgid "Keep the tool"
 msgstr "Behåll verktyget"
 
+msgid "Keep triggered line"
+msgstr "Behåll linjen efter utlösning"
+
 msgid "Keeps what's here and updates anything with the same name. A backup is saved first."
 msgstr "Behåller det som finns och uppdaterar allt med samma namn. En säkerhetskopia sparas först."
 
@@ -3832,6 +3832,7 @@ msgstr "Nio nya ritverktyg"
 msgid "No alerts yet"
 msgstr "Inga larm än"
 
+#, message
 msgid "No bars came back."
 msgstr "Inga staplar kom tillbaka."
 
@@ -4420,6 +4421,9 @@ msgstr "Mönster"
 
 msgid "Pause"
 msgstr "Paus"
+
+msgid "Pause after trigger"
+msgstr "Pausa efter utlösning"
 
 msgid "Pause alerts"
 msgstr "Pausa larm"
@@ -6463,6 +6467,9 @@ msgstr "Utlösare"
 msgid "Triggered"
 msgstr "Utlöst"
 
+msgid "Triggered alert lines"
+msgstr "Linjer för utlösta larm"
+
 msgid "Triple EMA"
 msgstr "Trippel EMA"
 
@@ -6789,6 +6796,9 @@ msgstr "Väntar på det här priset"
 
 msgid "Waiting for Windows"
 msgstr "Väntar på Windows"
+
+msgid "Waiting for a fresh timestamped price"
+msgstr "Väntar på ett nytt pris med tidsstämpel"
 
 msgid "Waiting for the other device"
 msgstr "Väntar på den andra enheten"

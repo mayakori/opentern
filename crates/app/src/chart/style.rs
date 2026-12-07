@@ -204,6 +204,8 @@ pub struct ChartStyle {
     /// right-click for its look, shared by all of them).
     pub alert_lines: bool,
     pub alert_color: Rgba,
+    pub triggered_alert_lines: bool,
+    pub triggered_alert_color: Rgba,
     pub alert_width: u8,
     pub alert_style: LineStyle,
     // Canvas
@@ -335,6 +337,8 @@ impl Default for ChartStyle {
             alert_tags: true,
             alert_lines: false,
             alert_color: Rgba::hex(0xFF9800),
+            triggered_alert_lines: true,
+            triggered_alert_color: Rgba::hex(0xF23645),
             alert_width: 1,
             alert_style: LineStyle::Dashed,
             background: None,

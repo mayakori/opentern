@@ -81,6 +81,8 @@ pub struct App {
     pub layout_name: String,
     pub study_menu: Option<(u64, egui::Pos2)>,
     pub compare_menu: Option<(usize, egui::Pos2)>,
+    /// Resolve the alert shortcut after the chart has mapped this frame's pointer.
+    pub(crate) cursor_alert_requested: bool,
     /// The menu from the "+" by the price scale.
     pub price_menu: Option<PriceMenu>,
     /// A right-clicked alert line's menu: (chart, alert, where).
@@ -342,6 +344,7 @@ impl App {
             layout_name,
             study_menu: None,
             compare_menu: None,
+            cursor_alert_requested: false,
             price_menu: None,
             alert_menu: None,
             chart_menu: None,
@@ -668,6 +671,12 @@ impl App {
                         symbol: name.into(),
                         time: now - k as i64 * 3_600_000,
                         message: message.into(),
+                        level: None,
+                        market_price: None,
+                        price_decision: None,
+                        crossing_ink: None,
+                        generated: None,
+                        body_prices: Vec::new(),
                     });
                 }
             } else if part == "note" {
@@ -1805,6 +1814,7 @@ impl App {
         let t = self.t();
         let mut style = self.chart.style.clone();
         let (mut close, mut edit, mut delete) = (false, false, false);
+        let mut keep = alert.keep_triggered_line;
         let area = egui::Area::new(egui::Id::new("alert-line-menu"))
             .order(egui::Order::Foreground)
             .fixed_pos(pos)
@@ -1822,13 +1832,20 @@ impl App {
                         delete = true;
                     }
                     w::menu_rule(ui, &t);
+                    w::checkbox(ui, &mut keep, tr("Keep triggered line"));
                     ui.add_space(4.0);
                     // The look, in a row as on the drawing bar (no lists here:
                     // the colour picker is this menu's one popup).
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         ui.add_space(6.0);
-                        crate::dialogs::color::color_button(ui, &t, &mut style.alert_color);
+                        let triggered = self.chart.alerts.iter().any(|line| line.id == id && line.triggered);
+                        let ink = if triggered {
+                            &mut style.triggered_alert_color
+                        } else {
+                            &mut style.alert_color
+                        };
+                        crate::dialogs::color::color_button(ui, &t, ink);
                         w::vdivider(ui, &t);
                         for (s, glyph, tip) in [
                             (LineStyle::Solid, ph::MINUS, tr("Solid")),
@@ -1860,6 +1877,12 @@ impl App {
             });
         if style != self.chart.style {
             self.chart.style = style;
+        }
+        if keep != alert.keep_triggered_line {
+            let mut updated = alert.clone();
+            updated.keep_triggered_line = keep;
+            self.save_alert(updated);
+            close = true;
         }
         if edit {
             self.open_alert_dialog(Some(alert));
@@ -2596,7 +2619,12 @@ impl App {
         {
             return;
         }
-        if self.modal.is_some() || ctx.egui_wants_keyboard_input() || self.editor.tree_has_keys(ctx) {
+        let watch_keys = self.watchlist_has_focus(ctx);
+        if self.modal.is_some()
+            || (ctx.egui_wants_keyboard_input() && !watch_keys)
+            || (watch_keys && egui::Popup::is_any_open(ctx))
+            || self.editor.tree_has_keys(ctx)
+        {
             return;
         }
         // Settings has the chart's place: Esc closes it, nothing else
@@ -2609,6 +2637,9 @@ impl App {
                 self.settings = None;
             }
             return;
+        }
+        if watch_keys {
+            self.watchlist_arrow_keys(ctx);
         }
         // After a click in the agent panel (on a message, selecting its
         // text), typing goes on in its prompt box, not to symbol search.
@@ -2695,7 +2726,7 @@ impl App {
     fn run_shortcut(&mut self, ctx: &egui::Context, a: crate::keys::Action) {
         use crate::keys::Action;
         match a {
-            Action::Alert => self.open_alert_dialog(None),
+            Action::Alert => self.cursor_alert_requested = true,
             Action::ResetView => self.chart.reset_view(),
             Action::Snapshot => self.take_snapshot(crate::snapshot::Snap::Save),
             Action::Watch => self.watch_chart_symbol(),
@@ -2889,6 +2920,7 @@ impl App {
         let had = self.overlay_open();
         self.shortcuts(&ctx);
         self.shell(ui);
+        self.finish_cursor_alert();
         if !had && self.overlay_open() {
             self.multi.overlay_in = egui::ViewportId::ROOT;
         }
@@ -2922,6 +2954,14 @@ impl App {
         self.chart_windows(&ctx);
     }
 
+    /// A shortcut outside the main price pane uses the active chart's last price.
+    /// Run after drawing the originating viewport, once its price scale and pointer are known.
+    pub(crate) fn finish_cursor_alert(&mut self) {
+        if std::mem::take(&mut self.cursor_alert_requested) && self.modal.is_none() {
+            self.open_shortcut_alert(None);
+        }
+    }
+
     /// The menus that open on a chart (its right-click menu, a study's,
     /// the price scale's and the like).
     fn menus(&mut self, ctx: &egui::Context) {
@@ -2937,6 +2977,19 @@ impl App {
     pub(crate) fn overlays(&mut self, ctx: &egui::Context) {
         self.modal(ctx);
         self.menus(ctx);
+    }
+
+    /// eframe skips UI frames when minimized. Apply a second launch or toast activation
+    /// in its logic pass so a minimized main window can show the requested history.
+    fn show_instance_request(&mut self, ctx: &egui::Context, show: bool, history: bool) {
+        if history {
+            self.show_alert_history();
+        }
+        if show || history {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
     }
 
     /// Everything that isn't drawing: data, scripts, strategies, alerts
@@ -3045,7 +3098,10 @@ impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // Crash shield, as for frames.
         crate::diag::frame_begin();
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.run_logic(ctx)));
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.show_instance_request(ctx, crate::instance::poll(ctx), crate::instance::take_history());
+            self.run_logic(ctx);
+        }));
         crate::diag::frame_end("logic pass");
         if result.is_err() {
             self.recover();
@@ -3063,13 +3119,6 @@ impl eframe::App for App {
             }
         }
         self.last_frame = Some(Instant::now());
-        // Opened again while open: come forward instead.
-        if crate::instance::poll(ui.ctx()) {
-            let ctx = ui.ctx();
-            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-        }
         crate::diag::frame_begin();
         // Crash shield: a bug in one frame must never take the app down.
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.frame(ui)));
@@ -3159,6 +3208,23 @@ pub fn open_url(url: &str) {
     let r = std::process::Command::new("xdg-open").arg(url).spawn();
     if let Err(e) = r {
         crate::diag::crumb(format!("couldn't open link: {e}"));
+    }
+}
+
+#[cfg(test)]
+mod activation_tests {
+    #[test]
+    fn alert_history_activation_surfaces_the_window_in_a_logic_only_pass() {
+        let mut d = crate::drive::Driver::new("history-logic-only");
+        let output = d.ctx.run_logic(&egui::RawInput::default(), |ctx| {
+            d.app.show_instance_request(ctx, true, true);
+        });
+        assert_eq!(d.app.layout.widget, Some(crate::shell::Widget::Alerts));
+        assert!(d.app.alerts.history);
+        let commands = &output.viewport_commands[&egui::ViewportId::ROOT];
+        assert!(commands.contains(&egui::ViewportCommand::Minimized(false)));
+        assert!(commands.contains(&egui::ViewportCommand::Visible(true)));
+        assert!(commands.contains(&egui::ViewportCommand::Focus));
     }
 }
 

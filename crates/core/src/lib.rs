@@ -12,6 +12,7 @@ pub mod fuzzing;
 pub mod handoff;
 pub mod model;
 pub mod net;
+pub mod price_tick;
 pub mod relay;
 pub mod secrets;
 pub mod store;

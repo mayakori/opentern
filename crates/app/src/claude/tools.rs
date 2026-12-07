@@ -269,7 +269,7 @@ pub fn specs() -> Value {
         ),
         tool(
             "alerts",
-            "The user's alerts. Actions: list; create {value, op?: crossing|crossing_up|crossing_down|greater_than|less_than, symbol?, indicator?, plot?, freq?: once|once_per_bar|once_per_bar_close|every_time, message?, name?} (a price alert, or with indicator: a plot of a study on the chart against value, or against the price without value); delete {id}; pause {id}; resume {id}; move {id, price} (a price alert's level, as dragging its line); delete_all {confirm: true} (every alert, no undo: ask the user first).",
+            "The user's alerts. Actions: list; create {value, op?: crossing|crossing_up|crossing_down|greater_than|less_than, symbol?, indicator?, plot?, freq?: once|once_per_bar|once_per_bar_close|every_time, message?, name?} (a price alert, or with indicator: a plot of a study on the chart against value, or against the price without value); delete {id}; pause {id}; resume {id}; move {id, price} (a price alert's level, as dragging its line); delete_all {confirm: true} (every alert: ask the user first).",
             json!({
                 "action": s("list, create, delete, pause, resume, move or delete_all."),
                 "price": t("number"), "confirm": t("boolean"),

@@ -1760,9 +1760,6 @@ msgstr "Tout supprimer"
 msgid "Delete all alerts"
 msgstr "Supprimer toutes les alertes"
 
-msgid "Delete every alert. This can't be undone."
-msgstr "Supprime toutes les alertes. C’est définitif."
-
 msgid "Delete folder (if empty)"
 msgstr "Supprimer le dossier (s'il est vide)"
 
@@ -2875,6 +2872,9 @@ msgstr "Garder le texte"
 msgid "Keep the tool"
 msgstr "Garder l’outil"
 
+msgid "Keep triggered line"
+msgstr "Conserver la ligne après le déclenchement"
+
 msgid "Keeps what's here and updates anything with the same name. A backup is saved first."
 msgstr "Garde l'existant et met à jour ce qui porte le même nom. Une sauvegarde est faite avant."
 
@@ -3832,6 +3832,7 @@ msgstr "Neuf outils de dessin en plus"
 msgid "No alerts yet"
 msgstr "Aucune alerte"
 
+#, message
 msgid "No bars came back."
 msgstr "Aucune barre reçue."
 
@@ -4420,6 +4421,9 @@ msgstr "Figures"
 
 msgid "Pause"
 msgstr "Pause"
+
+msgid "Pause after trigger"
+msgstr "Mettre en pause après le déclenchement"
 
 msgid "Pause alerts"
 msgstr "Suspendre les alertes"
@@ -6463,6 +6467,9 @@ msgstr "Déclenchement"
 msgid "Triggered"
 msgstr "Déclenchée"
 
+msgid "Triggered alert lines"
+msgstr "Lignes des alertes déclenchées"
+
 msgid "Triple EMA"
 msgstr "EMA triple"
 
@@ -6789,6 +6796,9 @@ msgstr "En attente à ce prix"
 
 msgid "Waiting for Windows"
 msgstr "En attente de Windows"
+
+msgid "Waiting for a fresh timestamped price"
+msgstr "En attente d’un cours récent et horodaté"
 
 msgid "Waiting for the other device"
 msgstr "En attente de l'autre appareil"

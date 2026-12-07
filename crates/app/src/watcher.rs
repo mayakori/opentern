@@ -15,7 +15,7 @@ use std::path::PathBuf;
 
 /// What an alert sees now.
 pub enum Probe {
-    /// (value, level, bar time) for price, line, plot and move alerts.
+    /// (value, level, bar time) for plot and percentage-move alerts.
     Values(f64, f64, i64),
     /// Script alerts: every (bar time, message, alertcondition title) the
     /// script raised, and the forming bar's time.
@@ -33,6 +33,7 @@ struct Feed {
     /// over the whole history on every tick).
     sessions: Vec<bool>,
     tz: jiff::tz::TimeZone,
+    prices: Option<crossbeam_channel::Receiver<opentern_data::alert_prices::Update>>,
     /// Bumped on every change; `resets` when the whole series is replaced.
     version: u64,
     resets: u64,
@@ -58,8 +59,8 @@ pub struct Watcher {
 }
 
 /// The data an alert needs for one symbol: that symbol on its interval.
-fn feed_key(symbol: &str, tf: &str) -> String {
-    format!("{symbol}|{tf}")
+fn feed_key(symbol: &str, tf: &str, timestamped: bool) -> String {
+    format!("{symbol}|{tf}|{timestamped}")
 }
 
 /// The symbols an alert watches, with their details: its own, or every
@@ -89,13 +90,16 @@ impl Watcher {
 
     /// Opens sessions for these alerts' symbols and closes the rest.
     pub fn sync<'a>(&mut self, alerts: impl Iterator<Item = &'a Alert>, send: &dyn Fn(Request)) {
-        let mut wanted: HashMap<String, (Symbol, Timeframe)> = HashMap::new();
+        let mut wanted: HashMap<String, (Symbol, Timeframe, bool)> = HashMap::new();
         let mut ids = Vec::new();
         for a in alerts {
             ids.push(a.id);
             let Some(tf) = Timeframe::parse(&a.tf) else { continue };
+            let timestamped = matches!(a.condition, Condition::Price { .. } | Condition::Line { .. });
             for sym in targets(a) {
-                wanted.entry(feed_key(&sym.id, &a.tf)).or_insert((sym, tf));
+                wanted
+                    .entry(feed_key(&sym.id, &a.tf, timestamped))
+                    .or_insert((sym, tf, timestamped));
             }
         }
         self.feeds.retain(|k, f| {
@@ -105,22 +109,35 @@ impl Watcher {
             }
             keep
         });
-        for (k, (symbol, tf)) in wanted {
+        for (k, (symbol, tf, price)) in wanted {
             if self.feeds.contains_key(&k) {
                 continue;
             }
             let session = crate::chart::new_session_id();
-            send(Request::Open {
-                chart: session,
-                symbol: symbol.clone(),
-                tf,
-                ext: false,
-            });
+            let prices = if price {
+                let (ticks, rx) = crossbeam_channel::bounded(4096);
+                send(Request::OpenPrices {
+                    chart: session,
+                    symbol: symbol.clone(),
+                    tf,
+                    ticks,
+                });
+                Some(rx)
+            } else {
+                send(Request::Open {
+                    chart: session,
+                    symbol: symbol.clone(),
+                    tf,
+                    ext: false,
+                });
+                None
+            };
             let tz = jiff::tz::TimeZone::get(&symbol.timezone).unwrap_or(jiff::tz::TimeZone::UTC);
             self.feeds.insert(
                 k,
                 Feed {
                     session,
+                    prices,
                     symbol,
                     tf,
                     bars: Vec::new(),
@@ -132,6 +149,17 @@ impl Watcher {
             );
         }
         self.runs.retain(|(id, _), _| ids.contains(id));
+    }
+
+    pub fn price_batches(&self) -> Vec<(String, String, Vec<opentern_data::alert_prices::Update>)> {
+        self.feeds
+            .values()
+            .filter_map(|feed| {
+                let rx = feed.prices.as_ref()?;
+                let batch: Vec<_> = rx.try_iter().take(4096).collect();
+                (!batch.is_empty()).then(|| (feed.symbol.id.clone(), feed.tf.label(), batch))
+            })
+            .collect()
     }
 
     /// Takes the hub events meant for its sessions; hands back the rest.
@@ -196,8 +224,8 @@ impl Watcher {
     }
 
     /// What the alert sees now on `symbol` (one of a watchlist alert's).
-    pub fn probe_on(&mut self, a: &Alert, symbol: &str, now: i64) -> Probe {
-        let Some(f) = self.feeds.get(&feed_key(symbol, &a.tf)) else {
+    pub fn probe_on(&mut self, a: &Alert, symbol: &str, _now: i64) -> Probe {
+        let Some(f) = self.feeds.get(&feed_key(symbol, &a.tf, false)) else {
             return Probe::Nothing;
         };
         let Some(last) = f.bars.last() else {
@@ -205,11 +233,7 @@ impl Watcher {
         };
         let (price, bucket) = (last.close, last.time);
         match &a.condition {
-            Condition::Price { value, .. } => Probe::Values(price, *value, bucket),
-            Condition::Line { .. } => match a.condition.line_price(now) {
-                Some(l) => Probe::Values(price, l, bucket),
-                None => Probe::Nothing,
-            },
+            Condition::Price { .. } | Condition::Line { .. } => Probe::Nothing,
             Condition::Move { .. } => {
                 let closes: Vec<f64> = f
                     .bars
@@ -247,7 +271,7 @@ impl Watcher {
     /// its feed.
     fn run(&mut self, a: &Alert, symbol: &str) -> Option<&Instance> {
         let spec = a.study_spec.as_ref()?;
-        let fk = feed_key(symbol, &a.tf);
+        let fk = feed_key(symbol, &a.tf, false);
         let f = self.feeds.get(&fk)?;
         let key = format!("{fk}|{}|{}", spec.id, spec.inputs);
         let rk = (a.id, symbol.to_string());
@@ -379,6 +403,73 @@ mod tests {
             close: c,
             volume: 1.0,
         }
+    }
+
+    #[test]
+    fn timestamped_and_watchlist_alerts_on_the_same_symbol_use_separate_inputs() {
+        use opentern_engine::alerts::{Dir, ListTarget};
+        let mut w = Watcher::new(std::env::temp_dir());
+        let symbol = Symbol::bare("TEST:AAA");
+        let price = Alert {
+            id: 1,
+            symbol: symbol.id.clone(),
+            tf: "1m".into(),
+            ..Alert::default()
+        };
+        let list = Alert {
+            id: 2,
+            tf: "1m".into(),
+            condition: Condition::Move {
+                dir: Dir::Up,
+                pct: 5.0,
+                bars: 1,
+            },
+            list: Some(ListTarget {
+                name: "Mine".into(),
+                symbols: vec![symbol.clone()],
+            }),
+            ..Alert::default()
+        };
+        let sent = std::cell::RefCell::new(Vec::new());
+        w.sync([&price, &list].into_iter(), &|r| sent.borrow_mut().push(r));
+        let mut bars = None;
+        let mut trades = None;
+        for req in sent.into_inner() {
+            match req {
+                Request::Open { chart, .. } => bars = Some(chart),
+                Request::OpenPrices { chart, ticks, .. } => trades = Some((chart, ticks)),
+                _ => panic!("unexpected request"),
+            }
+        }
+        let bars = bars.unwrap();
+        let (quotes, ticks) = trades.unwrap();
+        assert_ne!(bars, quotes);
+        w.apply(Event::Bars {
+            chart: bars,
+            bars: vec![bar(0, 100.0), bar(60_000, 108.0)],
+            complete: true,
+        });
+        assert!(matches!(w.probe(&price, 60_000), Probe::Nothing));
+        assert!(matches!(
+            w.probe_on(&list, &symbol.id, 60_000),
+            Probe::Values(_, _, 60_000)
+        ));
+        assert!(w.price_batches().is_empty());
+        let update = opentern_data::alert_prices::Update {
+            tick: opentern_core::price_tick::PriceTick {
+                price: 101.0,
+                exchange_time_ms: 60_001,
+                source: opentern_core::price_tick::PriceSource::BinanceSpotAggTrade,
+                sequence: Some(1),
+            },
+            bar_time_ms: 60_000,
+            stream: 1,
+        };
+        ticks.send(update).unwrap();
+        let batches = w.price_batches();
+        assert_eq!(batches.len(), 1);
+        assert_eq!(batches[0].0, symbol.id);
+        assert_eq!(batches[0].2[0].tick, update.tick);
     }
 
     #[test]

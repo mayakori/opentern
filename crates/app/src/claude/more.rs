@@ -539,14 +539,11 @@ impl App {
             "delete_all" => {
                 if flag(a, "confirm") != Some(true) {
                     return Some(error(
-                        "This deletes every alert and can't be undone. Ask the user first, then call again with \"confirm\": true.",
+                        "This deletes every alert. Ask the user first, then call again with \"confirm\": true.",
                     ));
                 }
-                let ids: Vec<i64> = self.alerts.list.iter().map(|(x, _)| x.id).collect();
-                let n = ids.len();
-                for id in ids {
-                    self.delete_alert(id);
-                }
+                let n = self.alerts.list.len();
+                self.delete_all_alerts();
                 text(format!("Deleted all {n} alerts."))
             }
             _ => return None,

@@ -1760,9 +1760,6 @@ msgstr "Удалить все"
 msgid "Delete all alerts"
 msgstr "Удалить все оповещения"
 
-msgid "Delete every alert. This can't be undone."
-msgstr "Удаляет все оповещения. Это нельзя отменить."
-
 msgid "Delete folder (if empty)"
 msgstr "Удалить папку (если пуста)"
 
@@ -2875,6 +2872,9 @@ msgstr "Оставить текст"
 msgid "Keep the tool"
 msgstr "Оставить инструмент"
 
+msgid "Keep triggered line"
+msgstr "Сохранять линию после срабатывания"
+
 msgid "Keeps what's here and updates anything with the same name. A backup is saved first."
 msgstr "Сохраняет имеющееся и обновляет всё с тем же именем. Сначала создаётся резервная копия."
 
@@ -3832,6 +3832,7 @@ msgstr "Ещё девять инструментов рисования"
 msgid "No alerts yet"
 msgstr "Оповещений пока нет"
 
+#, message
 msgid "No bars came back."
 msgstr "Бары не получены."
 
@@ -4420,6 +4421,9 @@ msgstr "Фигуры"
 
 msgid "Pause"
 msgstr "Пауза"
+
+msgid "Pause after trigger"
+msgstr "Приостанавливать после срабатывания"
 
 msgid "Pause alerts"
 msgstr "Приостановить оповещения"
@@ -6463,6 +6467,9 @@ msgstr "Срабатывание"
 msgid "Triggered"
 msgstr "Сработало"
 
+msgid "Triggered alert lines"
+msgstr "Линии сработавших оповещений"
+
 msgid "Triple EMA"
 msgstr "Тройная EMA"
 
@@ -6789,6 +6796,9 @@ msgstr "Ждёт по этой цене"
 
 msgid "Waiting for Windows"
 msgstr "Ожидание Windows"
+
+msgid "Waiting for a fresh timestamped price"
+msgstr "Ожидание новой цены с отметкой времени"
 
 msgid "Waiting for the other device"
 msgstr "Ожидание другого устройства"

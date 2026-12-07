@@ -557,6 +557,10 @@ fn scales_tab(ui: &mut Ui, t: &Theme, s: &mut ChartStyle) -> bool {
     ] {
         changed |= crate::widgets::checkbox(ui, v, label).changed();
     }
+    form_row(ui, t, tr("Triggered alert lines"), |ui| {
+        changed |= crate::widgets::checkbox(ui, &mut s.triggered_alert_lines, tr("Show")).changed();
+        changed |= color_button(ui, t, &mut s.triggered_alert_color);
+    });
     section(ui, t, tr("Text"));
     form_row(ui, t, tr("Scales text"), |ui| {
         changed |= theme_color(ui, t, &mut s.scale_text, t.text2);

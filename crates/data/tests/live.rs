@@ -1463,3 +1463,114 @@ fn oanda_instruments_and_an_hkd_index() {
         .expect("HK33_HKD candles");
     assert!(!bars.is_empty());
 }
+
+/// The watchlist must receive Treasury's observations even before anyone opens a chart.
+#[test]
+#[ignore]
+fn treasury_2y_watchlist_and_chart() {
+    let sym = opentern_core::treasury_2y();
+    let tmp = tempfile::tempdir().unwrap();
+    let hub = Hub::start(tmp.path().into(), false, Arc::new(|| {}));
+    hub.send(Request::Quotes {
+        symbols: vec![sym.clone()],
+    });
+    let until = Instant::now() + Duration::from_secs(45);
+    let quote = loop {
+        if let Some(q) = hub.poll().into_iter().find_map(|e| match e {
+            Event::Quote { id, last, prev } if id == sym.id => Some((last, prev)),
+            _ => None,
+        }) {
+            break q;
+        }
+        assert!(Instant::now() < until, "no watchlist quote");
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    let date = opentern_data::treasury::latest_observation().unwrap();
+    println!(
+        "watchlist {} {} latest {:.2}% previous {:.2}%",
+        sym.id,
+        jiff::Timestamp::from_millisecond(date).unwrap(),
+        quote.0,
+        quote.1
+    );
+    hub.send(Request::Open {
+        chart: 1,
+        symbol: sym.clone(),
+        tf: Timeframe::parse("1D").unwrap(),
+        ext: false,
+    });
+    let until = Instant::now() + Duration::from_secs(60);
+    loop {
+        for ev in hub.poll() {
+            match ev {
+                Event::Bars { chart: 1, bars, .. } if bars.len() >= 2 => {
+                    let last = bars.last().unwrap();
+                    assert!(bars.len() > 1000);
+                    assert!(bars.windows(2).all(|w| w[0].time < w[1].time));
+                    assert!(bars.iter().all(|b| b.time.rem_euclid(86_400_000) == 0
+                        && b.open == b.close
+                        && b.low == b.high
+                        && b.high == b.open
+                        && b.volume == 0.));
+                    assert_eq!(
+                        (last.time, last.close, bars[bars.len() - 2].close),
+                        (date, quote.0, quote.1)
+                    );
+                    println!(
+                        "daily chart {} bars, first {}, latest {}",
+                        bars.len(),
+                        jiff::Timestamp::from_millisecond(bars[0].time).unwrap(),
+                        jiff::Timestamp::from_millisecond(last.time).unwrap()
+                    );
+                    return;
+                }
+                Event::Status {
+                    status: Status::Error(e),
+                    ..
+                } => panic!("{e}"),
+                _ => {}
+            }
+        }
+        assert!(Instant::now() < until, "no daily chart series");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// The dedicated alert subscription gets actual trades even with no watchlist
+/// or chart open. Spot and futures use different Binance WebSocket routes.
+#[test]
+#[ignore]
+fn binance_alert_prices_are_timestamped_trades() {
+    use opentern_core::price_tick::PriceSource;
+    let tmp = tempfile::tempdir().unwrap();
+    let hub = Hub::start(tmp.path().into(), false, Arc::new(|| {}));
+    let tf = Timeframe::parse("1m").unwrap();
+    for (id, source, chart) in [
+        ("BINANCE:BTCUSDT", PriceSource::BinanceSpotAggTrade, 1),
+        ("BINANCE:BTCUSDT.P", PriceSource::BinanceFuturesAggTrade, 2),
+    ] {
+        let (ticks, rx) = crossbeam_channel::bounded(256);
+        hub.send(Request::OpenPrices {
+            chart,
+            symbol: Symbol::bare(id),
+            tf,
+            ticks,
+        });
+        let a = rx.recv_timeout(Duration::from_secs(40)).expect(id);
+        assert_eq!(a.tick.source, source);
+        assert!(
+            a.tick.fresh(jiff::Timestamp::now().as_millisecond()),
+            "{id} {:?}",
+            a.tick
+        );
+        assert!(a.tick.sequence.is_some());
+        assert_eq!(a.bar_time_ms, a.tick.exchange_time_ms.div_euclid(60_000) * 60_000);
+        println!(
+            "{id} price {} at {} aggregate trade {:?}",
+            a.tick.price,
+            jiff::Timestamp::from_millisecond(a.tick.exchange_time_ms).unwrap(),
+            a.tick.sequence
+        );
+        hub.send(Request::Close { chart });
+    }
+}
