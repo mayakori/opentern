@@ -1,12 +1,9 @@
-# OpenTern 개인 포크 변경 기록
+# OpenTern 포크 변경 기록
 
-다음 업스트림 `main` 업데이트 때는 [기능별 변경 이력과 이식 절차](https://github.com/mayakori/opentern/blob/codex/downstream-changes/docs/downstream/README.ko.md)부터 확인한다.
+이 포크의 `main`은 [공식 v0.3.17](https://github.com/ahaan-shah/opentern/releases/tag/v0.3.17)을 기준으로 한다. [기존 로컬 수정 14개의 통합](https://github.com/mayakori/opentern/commit/4c4400b)과 [그리기 우클릭 취소](https://github.com/mayakori/opentern/commit/de667f4)를 포함한다.
 
-| 무엇이 필요한가 | 자료 |
-|---|---|
-| 설치본에 반영한 코드와 기능별 커밋 | [codex/downstream-changes 브랜치](https://github.com/mayakori/opentern/tree/codex/downstream-changes) · [공식 v0.3.16 이후 앱 변경 13개](https://github.com/mayakori/opentern/compare/01a68631d248a768bc84ca56edb9f59fbb6fedf3...1e44a8e4c935a5857c583ac1f721f90668f3b30d) |
-| 다음 버전에서 확인할 동작 | [알림·Windows·관심목록·미국 2년물·개인 지표·차트 설정](https://github.com/mayakori/opentern/blob/codex/downstream-changes/docs/downstream/README.ko.md) |
-| 가격 알림 수정 검증 | [공개 테스트 입력과 실행 방법](https://github.com/mayakori/opentern/tree/codex/downstream-changes/docs/downstream/replay) |
-| 공식 버전에서 같은 문제 재현 | [소스와 캡처를 포함한 ZIP](https://github.com/mayakori/opentern/blob/codex/downstream-changes/docs/downstream/binance-stale-quote-repro.zip) |
+- [기능별 변경과 다음 버전 이식 절차](docs/downstream/README.ko.md)
+- [가격 알림 회귀 검사와 공개 입력](docs/downstream/replay/README.md)
+- [공식 버전에서의 지연 시세 재현 자료](docs/downstream/binance-stale-quote-repro.zip)
 
-2026-12-07 보존 기준은 공식 v0.3.16 위의 `1e44a8e`다. 공식 v0.3.16과 v0.3.17에서 가격 알림 버그를 재현했고, 수정 효과는 v0.3.16 기반 설치본에서 확인했다. 이 문서를 포크 기본 브랜치에 추가한 작업은 앱 코드의 업스트림 병합이나 버전 변경을 포함하지 않는다.
+이 소스를 설치하려면 포크에서 빌드한 실행 파일을 사용한다. 소스 병합은 설치 프로그램이나 GitHub Release를 발행하지 않는다. 앱의 기본 업데이트 확인은 원본 저장소를 조회하므로 공식 업데이트를 설치하면 포크 실행 파일이 교체된다.
