@@ -1739,6 +1739,9 @@ msgstr "Tiefere Ebenen, feine Ränder, ein frischeres Grün, und Dialoge, Menüs
 msgid "Default"
 msgstr "Standard"
 
+msgid "Default for new tabs"
+msgstr "Standard für neue Tabs"
+
 msgid "Default look"
 msgstr "Standardaussehen"
 
@@ -4588,8 +4591,8 @@ msgstr "Preislinie vor-/nachbörslich"
 msgid "Precision"
 msgstr "Genauigkeit"
 
-msgid "Press Enter for {0}"
-msgstr "Enter für {0} drücken"
+msgid "Press Enter or Space for {0}"
+msgstr "Enter oder Leertaste für {0} drücken"
 
 msgid "Press keys"
 msgstr "Tasten drücken"

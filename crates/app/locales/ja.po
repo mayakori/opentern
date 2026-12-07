@@ -1739,6 +1739,9 @@ msgstr "奥行きのあるレイヤー、細い境界線、より鮮やかな緑
 msgid "Default"
 msgstr "既定"
 
+msgid "Default for new tabs"
+msgstr "新しいタブのデフォルト"
+
 msgid "Default look"
 msgstr "既定の見た目"
 
@@ -4588,8 +4591,8 @@ msgstr "時間外価格ライン"
 msgid "Precision"
 msgstr "精度"
 
-msgid "Press Enter for {0}"
-msgstr "Enterで{0}に変更"
+msgid "Press Enter or Space for {0}"
+msgstr "EnterまたはSpaceで{0}に変更"
 
 msgid "Press keys"
 msgstr "キーを押してください"

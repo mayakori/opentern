@@ -1739,6 +1739,9 @@ msgstr "Camadas mais profundas, bordas finas, um verde mais vivo, e diálogos, m
 msgid "Default"
 msgstr "Padrão"
 
+msgid "Default for new tabs"
+msgstr "Padrão para novas abas"
+
 msgid "Default look"
 msgstr "Aparência padrão"
 
@@ -4588,8 +4591,8 @@ msgstr "Linha de preço pré/pós-mercado"
 msgid "Precision"
 msgstr "Precisão"
 
-msgid "Press Enter for {0}"
-msgstr "Aperte Enter para {0}"
+msgid "Press Enter or Space for {0}"
+msgstr "Aperte Enter ou Espaço para {0}"
 
 msgid "Press keys"
 msgstr "Pressione as teclas"

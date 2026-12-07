@@ -1739,6 +1739,9 @@ msgstr "Более глубокие слои, тонкие границы, св�
 msgid "Default"
 msgstr "По умолчанию"
 
+msgid "Default for new tabs"
+msgstr "По умолчанию для новых вкладок"
+
 msgid "Default look"
 msgstr "Вид по умолчанию"
 
@@ -4588,8 +4591,8 @@ msgstr "Линия цены до/после рынка"
 msgid "Precision"
 msgstr "Точность"
 
-msgid "Press Enter for {0}"
-msgstr "Нажмите Enter для {0}"
+msgid "Press Enter or Space for {0}"
+msgstr "Нажмите Enter или пробел для {0}"
 
 msgid "Press keys"
 msgstr "Нажмите клавиши"

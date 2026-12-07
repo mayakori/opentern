@@ -346,6 +346,16 @@ fn save_template(
 fn interval(ui: &mut Ui, app: &mut App, t: &Theme, text: &mut String) -> Done {
     let mut done = Done::Keep;
     if frame(ui, t, tr("Change interval"), 300.0, |ui| {
+        // Space also arrives as text on a desktop keyboard. Handle it before
+        // TextEdit so it cannot replace a selected interval or enter a space.
+        let space = ui.input_mut(|i| {
+            if !i.modifiers.is_none() || !i.consume_key(egui::Modifiers::NONE, egui::Key::Space) {
+                return false;
+            }
+            i.events
+                .retain(|event| !matches!(event, egui::Event::Text(s) if s == " "));
+            true
+        });
         let r = ui.add(
             crate::widgets::field(text)
                 .font(theme::regular(15.0))
@@ -361,11 +371,11 @@ fn interval(ui: &mut Ui, app: &mut App, t: &Theme, text: &mut String) -> Done {
         }
         let parsed = opentern_core::Timeframe::parse(text);
         let hint = match parsed {
-            Some(tf) => trf!("Press Enter for {}", tf.label()),
+            Some(tf) => trf!("Press Enter or Space for {}", tf.label()),
             None => tr("Like 15, 4h, D, W or 3M").into(),
         };
         ui.label(egui::RichText::new(hint).color(t.text3));
-        if ui.input(|i| i.key_pressed(egui::Key::Enter))
+        if (space || ui.input(|i| i.key_pressed(egui::Key::Enter)))
             && let Some(tf) = parsed
         {
             app.set_interval_synced(tf);

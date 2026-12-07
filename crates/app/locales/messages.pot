@@ -1739,6 +1739,9 @@ msgstr ""
 msgid "Default"
 msgstr ""
 
+msgid "Default for new tabs"
+msgstr ""
+
 msgid "Default look"
 msgstr ""
 
@@ -4588,7 +4591,7 @@ msgstr ""
 msgid "Precision"
 msgstr ""
 
-msgid "Press Enter for {0}"
+msgid "Press Enter or Space for {0}"
 msgstr ""
 
 msgid "Press keys"

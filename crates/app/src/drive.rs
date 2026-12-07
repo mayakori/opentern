@@ -922,6 +922,39 @@ mod tests {
         assert_eq!(d.app.panics, 0);
     }
 
+    #[test]
+    fn interval_space_confirms_only_valid_intervals() {
+        use crate::dialogs::Modal;
+        use opentern_core::Timeframe;
+        let mut d = Driver::new("interval-space");
+        d.frame(vec![Event::Text("1".into())]);
+        assert!(matches!(&d.app.modal, Some(Modal::Interval(s)) if s == "1"));
+        let space = |pressed| Event::Key {
+            key: Key::Space,
+            physical_key: Some(Key::Space),
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        d.frame(vec![space(true), Event::Text(" ".into())]);
+        d.frame(vec![space(false)]);
+        assert!(d.app.modal.is_none());
+        assert_eq!(d.app.chart.tf, Timeframe::parse("1m").unwrap());
+
+        d.app.modal = Some(Modal::Interval("0".into()));
+        d.frame(vec![]);
+        d.frame(vec![space(true), Event::Text(" ".into())]);
+        d.frame(vec![space(false)]);
+        assert!(matches!(&d.app.modal, Some(Modal::Interval(s)) if s == "0"));
+        assert_eq!(d.app.chart.tf, Timeframe::parse("1m").unwrap());
+
+        d.app.modal = Some(Modal::Interval("4h".into()));
+        d.frame(vec![]);
+        d.key(Key::Enter, Modifiers::NONE);
+        assert!(d.app.modal.is_none());
+        assert_eq!(d.app.chart.tf, Timeframe::parse("4h").unwrap());
+    }
+
     /// The interval menu stays open while stars are clicked; with every
     /// interval unstarred, the bar shows the current one beside the menu
     /// button, as the bars styles do.

@@ -856,6 +856,20 @@ impl App {
                 let list = self.store.templates("indicators").to_vec();
                 if !list.is_empty() {
                     w::menu_rule(ui, t);
+                    w::submenu(ui, t, None, tr("Default for new tabs"), 220.0, |ui| {
+                        let none = !list.iter().any(|tpl| tpl.is_default);
+                        if w::menu_item(ui, t, None, tr("None"), "", none).clicked() {
+                            self.set_default_template(TemplateKind::Indicators, None);
+                            ui.close();
+                        }
+                        for tpl in &list {
+                            if w::menu_item(ui, t, None, &tpl.name, "", tpl.is_default).clicked() {
+                                self.set_default_template(TemplateKind::Indicators, Some(&tpl.name));
+                                ui.close();
+                            }
+                        }
+                    });
+                    w::menu_rule(ui, t);
                 }
                 let favs = self.store.favorites(TEMPLATE_FAVS).to_vec();
                 for tpl in list {

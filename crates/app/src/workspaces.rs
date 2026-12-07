@@ -180,7 +180,7 @@ impl App {
     }
 
     /// Ctrl+T: a new workspace at the end of the row: a blank chart (on the
-    /// active chart's interval, with volume) and symbol search open to
+    /// active chart's interval, with the default indicator template or volume) and symbol search open to
     /// fill it.
     pub fn new_workspace(&mut self) {
         let mut c = crate::chart::Chart::new(0, opentern_core::Symbol::bare(""), self.chart.tf);
@@ -189,16 +189,36 @@ impl App {
         if let Some(style) = self.ws_main_style(0) {
             c.style = style;
         }
-        if let Some(v) = opentern_series::builtins::by_id("volume") {
-            c.add_study(v, &v.default_inputs(), crate::chart::StudyLook::defaults(v), None);
-        }
+        let default = self
+            .store
+            .default_template("indicators")
+            .and_then(|tpl| serde_json::from_str::<crate::chart::StudyTemplate>(&tpl.json).ok());
+        let chart = if let Some(template) = default {
+            // Restore with the new workspace, including script panes and linked study IDs.
+            // The main price scale belongs to the new symbol; only its pane height is shared.
+            let mut state = c.state();
+            state.studies = template.studies;
+            for pane in template.panes {
+                if pane.id == 0 {
+                    state.panes[0].weight = pane.weight;
+                } else {
+                    state.panes.push(pane);
+                }
+            }
+            state
+        } else {
+            if let Some(v) = opentern_series::builtins::by_id("volume") {
+                c.add_study(v, &v.default_inputs(), crate::chart::StudyLook::defaults(v), None);
+            }
+            c.state()
+        };
         let layout = LayoutState {
             version: 2,
             grid: Grid::One,
             sync: Default::default(),
             active: 0,
             cells: None,
-            charts: vec![c.state()],
+            charts: vec![chart],
             windows: Vec::new(),
         };
         self.insert_workspace(
@@ -773,6 +793,87 @@ mod tests {
         d.app.ext_everywhere(false);
         assert!(!d.app.chart.ext);
         assert!(d.app.ws.list[1].saved.as_ref().unwrap().charts.iter().all(|c| !c.ext));
+    }
+
+    #[test]
+    fn indicator_template_for_new_tabs_restores_script_panes() {
+        use crate::dialogs::{Modal, TemplateKind};
+        use crate::drive::Driver;
+        use opentern_series::study::Value;
+        let mut d = Driver::new("new-tab-indicators");
+        let dir = d.app.scripts_dir();
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("pane.pine"), "//@version=5\nindicator(\"Pane study\", overlay=false)\nlen=input.int(5,\"Length\")\nplot(ta.sma(close,len))\n").unwrap();
+        d.app.add_script("pane.pine");
+        d.wait(|a| a.chart.studies.iter().any(|s| s.meta().id == "pine:pane.pine"));
+        d.app.add_study(opentern_series::builtins::by_id("rsi").unwrap());
+        let script = d
+            .app
+            .chart
+            .studies
+            .iter()
+            .find(|s| s.meta().id == "pine:pane.pine")
+            .unwrap();
+        let (uid, pane) = (script.uid, script.pane);
+        let mut inputs = script.inst.inputs.clone();
+        inputs.set("length", Value::Int(17));
+        d.app.chart.set_inputs(uid, &inputs);
+        d.app.chart.panes.iter_mut().find(|p| p.id == pane).unwrap().weight = 0.37;
+        let script = d.app.chart.studies.iter_mut().find(|s| s.uid == uid).unwrap();
+        script.visible = false;
+        script.look.plots[0].width = Some(4);
+        d.app.save_template(TemplateKind::Indicators, "Desk preset", false);
+        d.app.still_menu = Some("templates".into());
+        for _ in 0..3 {
+            d.frame(vec![]);
+        }
+        let menu = d.text_rect("Default for new tabs").unwrap();
+        d.move_to(menu.center());
+        for _ in 0..20 {
+            d.frame(vec![]);
+        }
+        let options = d.text_rects("Desk preset");
+        assert_eq!(options.len(), 2, "one template to apply and one to designate");
+        let choice = options
+            .into_iter()
+            .max_by(|a, b| a.left().total_cmp(&b.left()))
+            .unwrap();
+        d.click(choice.center());
+        assert_eq!(d.app.store.default_template("indicators").unwrap().name, "Desk preset");
+        d.key(egui::Key::Escape, egui::Modifiers::NONE);
+        d.app.new_workspace();
+        assert!(matches!(d.app.modal, Some(Modal::Symbol(_))));
+        d.app.modal = None;
+        let sym = opentern_core::starter_watchlist().remove(0);
+        d.app.open_symbol(sym);
+        d.wait(|a| {
+            a.chart
+                .studies
+                .iter()
+                .any(|s| s.uid == uid && s.meta().id == "pine:pane.pine")
+        });
+        let restored = d.app.chart.studies.iter().find(|s| s.uid == uid).unwrap();
+        assert_eq!(restored.inst.inputs, inputs);
+        assert_eq!(restored.pane, pane);
+        assert!(!restored.visible);
+        assert_eq!(restored.look.plots[0].width, Some(4));
+        assert_eq!(d.app.chart.panes.iter().find(|p| p.id == pane).unwrap().weight, 0.37);
+        assert!(d.app.chart.studies.iter().any(|s| s.meta().id == "rsi"));
+        assert!(d.app.chart.panes[0].scale.auto);
+        assert_eq!(
+            opentern_core::Store::open(&d.dir)
+                .unwrap()
+                .default_template("indicators")
+                .unwrap()
+                .name,
+            "Desk preset"
+        );
+        d.app.delete_template(TemplateKind::Indicators, "Desk preset");
+        d.app.new_workspace();
+        assert_eq!(
+            d.app.chart.studies.iter().map(|s| s.meta().id).collect::<Vec<_>>(),
+            ["volume"]
+        );
     }
 
     /// A new workspace goes at the end of the row, whichever one is shown.

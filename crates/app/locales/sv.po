@@ -1739,6 +1739,9 @@ msgstr "Djupare lager, tunna kanter, en friskare grön, och dialoger, menyer och
 msgid "Default"
 msgstr "Standard"
 
+msgid "Default for new tabs"
+msgstr "Standard för nya flikar"
+
 msgid "Default look"
 msgstr "Standardutseende"
 
@@ -4588,8 +4591,8 @@ msgstr "Prislinje för för-/efterhandel"
 msgid "Precision"
 msgstr "Precision"
 
-msgid "Press Enter for {0}"
-msgstr "Tryck på Retur för {0}"
+msgid "Press Enter or Space for {0}"
+msgstr "Tryck på Retur eller mellanslag för {0}"
 
 msgid "Press keys"
 msgstr "Tryck på tangenterna"

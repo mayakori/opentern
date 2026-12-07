@@ -1739,6 +1739,9 @@ msgstr "Capas más profundas, bordes finos, un verde más fresco y diálogos, me
 msgid "Default"
 msgstr "Predeterminado"
 
+msgid "Default for new tabs"
+msgstr "Predeterminado para pestañas nuevas"
+
 msgid "Default look"
 msgstr "Aspecto predeterminado"
 
@@ -4588,8 +4591,8 @@ msgstr "Línea de precio pre/posmercado"
 msgid "Precision"
 msgstr "Precisión"
 
-msgid "Press Enter for {0}"
-msgstr "Pulsa Intro para {0}"
+msgid "Press Enter or Space for {0}"
+msgstr "Pulsa Intro o Espacio para {0}"
 
 msgid "Press keys"
 msgstr "Pulsa las teclas"

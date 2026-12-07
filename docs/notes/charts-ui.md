@@ -189,9 +189,11 @@ Moved out of `AGENTS.md` (Nov 2026) to keep the briefing short. Keep it current:
   the big one). The shown pill is accent-soft with a filled number square; the
   others muted. Drag to reorder (`drop_index`), middle-click closes, the menu has
   Rename, Duplicate, Close, Close others. Keys (`keys::Action::WORKSPACES`, all
-  changeable): Ctrl+Tab / Ctrl+Shift+Tab, Alt+1…9, Ctrl+T (new, on the active
-  chart's symbol, interval and indicators), Ctrl+W (never the last), Ctrl+Shift+T
-  (the last 10 closed, this run only). A new workspace is a blank chart
+  changeable): Ctrl+Tab / Ctrl+Shift+Tab, Alt+1…9, Ctrl+T (new, at the active
+  chart's interval), Ctrl+W (never the last), Ctrl+Shift+T (the last 10 closed,
+  this run only). Indicator templates → Default for new tabs selects the saved
+  indicators and panes for the + button and Ctrl+T. None restores volume only.
+  The number-key interval popup accepts Enter or Space. A new workspace is a blank chart
   (`Symbol::bare("")`: `open_chart` loads nothing, no legend or watermark, a "Pick a
   symbol" empty state) with symbol search open. The row also holds the app's buttons
   (`shell::app_buttons`: overview, grid, layout menu, full screen, snapshot,
