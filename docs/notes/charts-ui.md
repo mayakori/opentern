@@ -9,6 +9,8 @@ Moved out of `AGENTS.md` (Nov 2026) to keep the briefing short. Keep it current:
   Magnet, lock/hide all, remove menu, Eraser, Zoom (drag a range).
   Right-click while a chart tool is armed or mid-stroke to discard the preview and return
   to the crosshair. The next ordinary right-click opens the chart or scale menu.
+- The hover label for a price alert stays above plot strokes, including other alert lines
+  and the crosshair. The background and text are painted together within the price pane.
 - Select, move (body or handles), Delete, Esc, undo/redo (Ctrl+Z/Y, top bar buttons),
   floating toolbar (colours, width, style, text, extend, labels, lock, "use this style
   for new drawings" → templates kind `drawing`, name = `Tool::key()`).

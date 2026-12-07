@@ -1643,22 +1643,6 @@ pub fn show(
                     format::price(price, prec)
                 };
                 tags.push((yy, text, a_col, None, Some(a.id)));
-                // Its name at the left while the pointer is on its line, as
-                // the paper orders' tags (the tag's own tooltip names it
-                // without the line).
-                let near = ((chart.style.alert_lines || a.triggered)
-                    && pointer.is_some_and(|p| g.rect.contains(p) && (p.y - yy).abs() <= 5.0))
-                    || dragged;
-                if near {
-                    let text = format!("{}  {}", ph::ALARM, a.label);
-                    let gal = painter.layout_no_wrap(text, theme::medium(11.5), paint::text_on(a_col));
-                    let r = Rect::from_min_size(
-                        pos2(g.rect.left() + 8.0, yy - gal.size().y / 2.0 - 3.0),
-                        gal.size() + vec2(14.0, 6.0),
-                    );
-                    painter.rect_filled(r, CornerRadius::same(4), a_col);
-                    painter.galley(r.min + vec2(7.0, 3.0), gal, paint::text_on(a_col));
-                }
             }
             // The pre-market or after-hours price, unless those bars show.
             if let Some(e) = chart.extended_now().filter(|_| !chart.shows_ext()) {
@@ -2029,6 +2013,39 @@ pub fn show(
                     vec2(scale_w - 2.0, tag_h),
                 );
                 paint::scale_tag(&painter, r, &text, pal.label_bg, scale_font.clone());
+            }
+        }
+    }
+    // The hovered line's detail covers the chart strokes, including the crosshair.
+    // Keep it inside the price pane, below the legend, tools and window overlays.
+    if n > 0
+        && let Some(g) = geos.first()
+    {
+        let selected = match cui.alert_drag {
+            Some((id, price)) => chart.alerts.iter().find(|a| a.id == id).map(|a| (a, price)),
+            None => pointer
+                .filter(|&p| g.rect.contains(p))
+                .and_then(|p| cui.alert_at_point(chart, p))
+                .map(|a| (a, a.price)),
+        };
+        if let Some((alert, price)) = selected {
+            let y = g.y.y(price);
+            if g.rect.y_range().contains(y) {
+                let p = clip_painter(g.rect);
+                let fill = c32(if alert.triggered {
+                    chart.style.triggered_alert_color
+                } else {
+                    chart.style.alert_color
+                })
+                .to_opaque();
+                let ink = paint::text_on(fill);
+                let text = format!("{}  {}", ph::ALARM, alert.label);
+                let gal = p.layout_no_wrap(text, theme::medium(11.5), ink);
+                let size = gal.size() + vec2(14.0, 6.0);
+                let top = (y - size.y / 2.0).clamp(g.rect.top(), (g.rect.bottom() - size.y).max(g.rect.top()));
+                let r = Rect::from_min_size(pos2(g.rect.left() + 8.0, top), size);
+                p.rect_filled(r, CornerRadius::same(4), fill);
+                p.galley(r.min + vec2(7.0, 3.0), gal, ink);
             }
         }
     }
@@ -4559,6 +4576,103 @@ mod tests {
     use super::*;
     use opentern_core::{Timeframe, Unit};
     use opentern_series::study::Instance;
+
+    #[test]
+    fn alert_hover_banner_covers_overlapping_alert_and_crosshair_strokes() {
+        use super::super::AlertLine;
+        use egui::Shape;
+        use opentern_series::study::LineStyle;
+        let mut d = crate::drive::Driver::new("hover-banner-order");
+        let pane = d.app.chart_ui.main_rect;
+        let y = pane.center().y;
+        let at = pos2(pane.left() + 43.0, y);
+        let close = d.app.chart.bars.last().unwrap().close;
+        // Put the market price, the banner and a second alert in the same strip.
+        let scale = &mut d.app.chart.panes[0].scale;
+        scale.auto = false;
+        scale.lo = close - 100.0;
+        scale.hi = close + 100.0;
+        let theme = d.app.t();
+        let style = &mut d.app.chart.style;
+        style.alert_lines = true;
+        style.alert_style = LineStyle::Dashed;
+        style.crosshair_style = LineStyle::Dashed;
+        style.last_price_line = true;
+        let under = c32(style.triggered_alert_color);
+        let banner_color = c32(style.alert_color);
+        let cross = style.palette(&theme).crosshair;
+        let line = |id, dy, label: &str, triggered| AlertLine {
+            triggered,
+            hover_generation: None,
+            movable: true,
+            id,
+            price: close - dy * 200.0 / pane.height() as f64,
+            label: label.into(),
+        };
+        d.app.chart.alerts = vec![line(1, 0.0, "Nearest", false), line(2, 3.5, "Adjacent", true)];
+        let draw = |d: &mut crate::drive::Driver| {
+            let raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, d.screen)),
+                events: vec![egui::Event::PointerMoved(at)],
+                ..Default::default()
+            };
+            let mut out = d.ctx.run_ui(raw, |ui| d.app.frame(ui));
+            out.textures_delta.clear();
+            out.shapes
+        };
+        let shapes = draw(&mut d);
+        let text = |label: &str| format!("{}  {label}", ph::ALARM);
+        let label = shapes
+            .iter()
+            .position(|s| matches!(&s.shape, Shape::Text(t) if t.galley.text() == text("Nearest")))
+            .expect("detail for the alert under the pointer");
+        let (back, r) = shapes
+            .iter()
+            .enumerate()
+            .find_map(|(i, s)| match &s.shape {
+                Shape::Rect(q) if q.fill == banner_color && q.rect.contains(at) => Some((i, q.rect)),
+                _ => None,
+            })
+            .expect("colored banner backing the detail text");
+        let last_dash = |color| {
+            shapes
+                .iter()
+                .rposition(|s| match &s.shape {
+                    Shape::LineSegment { points, stroke } => stroke.color == color && r.contains(points[0]),
+                    _ => false,
+                })
+                .expect("dashes really cross the banner")
+        };
+        let adjacent = last_dash(under);
+        let crosshair = last_dash(cross);
+        assert!(
+            adjacent < back && crosshair < back && back < label,
+            "paint order: adjacent dash {adjacent}, crosshair dash {crosshair}, banner fill {back}, text {label}"
+        );
+        assert!(
+            !shapes
+                .iter()
+                .any(|s| matches!(&s.shape, Shape::Text(t) if t.galley.text() == text("Adjacent"))),
+            "only the closest alert's banner is visible"
+        );
+        assert!(
+            pane.contains_rect(shapes[label].clip_rect),
+            "a long name cannot cover the scale"
+        );
+
+        d.app.chart_ui.alert_drag = Some((2, close + 0.5));
+        let shapes = draw(&mut d);
+        assert!(
+            shapes
+                .iter()
+                .any(|s| matches!(&s.shape, Shape::Text(t) if t.galley.text() == text("Adjacent")))
+        );
+        assert!(
+            !shapes
+                .iter()
+                .any(|s| matches!(&s.shape, Shape::Text(t) if t.galley.text() == text("Nearest")))
+        );
+    }
 
     fn execution_marks_bar() -> Bar {
         Bar {
