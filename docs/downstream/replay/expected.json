@@ -1,0 +1,42 @@
+{
+  "incident-no-cross": {
+    "firings": 0,
+    "missing_metadata": 1,
+    "outside_time_window": 0
+  },
+  "incident-stale-daily": {
+    "firings": 0,
+    "missing_metadata": 1,
+    "outside_time_window": 0
+  },
+  "incident-fresh-daily": {
+    "firings": 0,
+    "missing_metadata": 1,
+    "outside_time_window": 0
+  },
+  "incident-stale-trade": {
+    "firings": 0,
+    "missing_metadata": 0,
+    "outside_time_window": 1
+  },
+  "incident-fresh-trade": {
+    "firings": 1,
+    "missing_metadata": 0,
+    "outside_time_window": 0
+  },
+  "incident-fresh-no-cross-trade": {
+    "firings": 0,
+    "missing_metadata": 0,
+    "outside_time_window": 0
+  },
+  "public-reordered-daily": {
+    "firings": 0,
+    "missing_metadata": 1,
+    "outside_time_window": 0
+  },
+  "public-reordered-trade": {
+    "firings": 0,
+    "missing_metadata": 0,
+    "outside_time_window": 0
+  }
+}

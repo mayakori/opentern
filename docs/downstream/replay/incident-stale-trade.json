@@ -1,0 +1,33 @@
+{
+  "symbol": "BINANCE:BTCUSDT",
+  "tf": "1m",
+  "level": 43618.13,
+  "created": 1796574227534,
+  "freq": "Once",
+  "events": [
+    {
+      "received_ms": 1796574827534,
+      "payload": {
+        "e": "aggTrade",
+        "s": "BTCUSDT",
+        "T": 1796574827533,
+        "E": 1796574827533,
+        "a": 2000,
+        "p": "46850.91"
+      },
+      "stream": 1
+    },
+    {
+      "received_ms": 1796574827549,
+      "payload": {
+        "e": "aggTrade",
+        "s": "BTCUSDT",
+        "T": 1796574737549,
+        "E": 1796574737549,
+        "a": 1999,
+        "p": "42256.37"
+      },
+      "stream": 1
+    }
+  ]
+}
