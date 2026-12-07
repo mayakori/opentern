@@ -69,7 +69,7 @@ fn revert_edit(current: &Alert, from: &Alert, to: &Alert) -> Alert {
         list
     );
     if current.fired == from.fired && current.last_fired == from.last_fired {
-        restore_fields!(active, triggered_level);
+        restore_fields!(active, triggered_level, triggered_unseen);
     }
     next
 }
@@ -854,6 +854,7 @@ impl Alerts {
             _ => None,
         }
         .filter(|v| v.is_finite());
+        a.triggered_unseen = a.triggered_level.is_some();
         if a.freq == Freq::Once || a.pause_after_fire {
             a.active = false;
         }
@@ -1065,6 +1066,7 @@ impl App {
             && ((!old.active && a.active) || old.condition != a.condition)
         {
             a.triggered_level = None;
+            a.triggered_unseen = false;
         }
         if before.as_ref() == Some(&a) {
             return;
@@ -1151,6 +1153,7 @@ impl App {
                 triggered,
                 a.active,
                 a.keep_triggered_line,
+                a.triggered_unseen,
                 a.fired,
                 &a.name,
                 &a.message,
@@ -1168,6 +1171,7 @@ impl App {
                 price,
                 triggered,
                 hover_generation: (triggered && !a.keep_triggered_line).then_some(a.fired),
+                pulse_generation: (triggered && a.triggered_unseen).then_some(a.fired),
                 movable: a.active && matches!(a.condition, Condition::Price { .. }),
                 label: if triggered {
                     format!(
@@ -1184,6 +1188,19 @@ impl App {
         self.chart.alerts_sig = sig;
     }
 
+    /// Stop highlighting the observed firing without altering its line or the undo history.
+    pub(crate) fn stop_alert_breathing(&mut self, id: i64, generation: u32) {
+        let Some((alert, _)) = self.alerts.list.iter().find(|(a, _)| a.id == id) else {
+            return;
+        };
+        if alert.fired != generation || !alert.triggered_unseen || alert.triggered_level.is_none() {
+            return;
+        }
+        let mut updated = alert.clone();
+        updated.triggered_unseen = false;
+        self.alerts.save(&mut self.store, updated);
+    }
+
     /// Acknowledge just the firing that was actually seen. Do not add a mouse
     /// gesture to the undo stack or discard its redo branch.
     pub(crate) fn acknowledge_alert_line(&mut self, id: i64, generation: u32) {
@@ -1195,6 +1212,7 @@ impl App {
         }
         let mut updated = alert.clone();
         updated.triggered_level = None;
+        updated.triggered_unseen = false;
         self.alerts.save(&mut self.store, updated);
     }
 

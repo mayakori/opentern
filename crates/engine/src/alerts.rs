@@ -276,6 +276,9 @@ pub struct Alert {
     pub pause_after_fire: bool,
     /// The price condition's level at its most recent firing, until rearmed.
     pub triggered_level: Option<f64>,
+    /// A newly fired chart marker whose line or price tag has not been visited.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub triggered_unseen: bool,
     /// Keep this alert's fired level on the chart after the pointer leaves it.
     pub keep_triggered_line: bool,
     /// The symbol's details, so it can be watched with no chart open.
@@ -328,6 +331,7 @@ impl Default for Alert {
             last_fired: None,
             pause_after_fire: false,
             triggered_level: None,
+            triggered_unseen: false,
             keep_triggered_line: false,
             sym: None,
             study_spec: None,

@@ -364,6 +364,7 @@ pub enum Undone {
 pub struct AlertLine {
     pub triggered: bool,
     pub hover_generation: Option<u32>,
+    pub pulse_generation: Option<u32>,
     pub movable: bool,
     pub id: i64,
     pub price: f64,

@@ -1714,7 +1714,12 @@ impl App {
             && self.chart_menu.is_none()
             && !drawing_tool
             && !self.chart_ui.draw.busy();
-        if let Some((id, firing)) = self.chart_ui.left_triggered_line(ui, &self.chart, hover_enabled) {
+        let visit = self.chart_ui.visit_triggered_line(ui, &self.chart, hover_enabled);
+        if let Some((id, firing)) = visit.stop_breathing {
+            self.stop_alert_breathing(id, firing);
+            ui.ctx().request_repaint();
+        }
+        if let Some((id, firing)) = visit.left_temporary {
             self.acknowledge_alert_line(id, firing);
             ui.ctx().request_repaint();
         }

@@ -21,6 +21,12 @@ use opentern_series::study::{Display, FillBetween, Format, LineStyle, Location, 
 const TIME_AXIS_H: f32 = 28.0;
 const DIVIDER: f32 = 1.0;
 const LEGEND_ROW: f32 = 20.0;
+const ALERT_BREATH_SECONDS: f64 = 1.2;
+
+fn alert_breath(time: f64) -> f32 {
+    let phase = time.rem_euclid(ALERT_BREATH_SECONDS) / ALERT_BREATH_SECONDS * std::f64::consts::TAU;
+    ((1.0 - phase.cos()) * 0.5) as f32
+}
 
 /// What the chart asks the app to do.
 #[derive(Clone, Debug, PartialEq)]
@@ -136,43 +142,56 @@ impl Default for ChartUi {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct AlertLineVisit {
+    pub stop_breathing: Option<(i64, u32)>,
+    pub left_temporary: Option<(i64, u32)>,
+}
+
 impl ChartUi {
     /// Called after layout so hit testing uses the final (possibly displaced) price tags.
-    pub(crate) fn left_triggered_line(&mut self, ui: &Ui, chart: &Chart, enabled: bool) -> Option<(i64, u32)> {
+    pub(crate) fn visit_triggered_line(&mut self, ui: &Ui, chart: &Chart, enabled: bool) -> AlertLineVisit {
         if !enabled
             || self.alert_price_scale.is_none()
             || !chart.style.triggered_alert_lines
             || ui.input(|i| !i.focused || i.pointer.any_down() || i.pointer.any_released())
         {
             self.hovered_firing = None;
-            return None;
+            return AlertLineVisit::default();
         }
         // Repaints, zoom, incoming quotes and dialog closure are not pointer visits.
-        let motion = ui.input(|i| {
+        let Some(motion) = ui.input(|i| {
             i.events.iter().rev().find_map(|e| match e {
                 egui::Event::PointerMoved(p) => Some(Some(*p)),
                 egui::Event::PointerGone => Some(None),
                 _ => None,
             })
-        })?;
+        }) else {
+            return AlertLineVisit::default();
+        };
         #[cfg(windows)]
         if motion.is_none() && self.hovered_firing.is_some() && crate::multi::windows_alert_pointer(ui.ctx()).is_some()
         {
             // Windows can hide egui's pointer on a keystroke with the mouse still in the window.
-            return None;
+            return AlertLineVisit::default();
         }
-        let next = motion
+        let line = motion
             .filter(|&p| ui.ctx().layer_id_at(p) == Some(ui.layer_id()))
-            .and_then(|p| self.alert_at_point(chart, p))
-            .and_then(|a| a.hover_generation.map(|g| (a.id, g)));
+            .and_then(|p| self.alert_at_point(chart, p));
+        let stop_breathing = line.and_then(|a| a.pulse_generation.map(|g| (a.id, g)));
+        let next = line.and_then(|a| a.hover_generation.map(|g| (a.id, g)));
         let previous = std::mem::replace(&mut self.hovered_firing, next);
-        previous.filter(|&(id, generation)| {
+        let left_temporary = previous.filter(|&(id, generation)| {
             Some((id, generation)) != next
                 && chart
                     .alerts
                     .iter()
                     .any(|line| line.id == id && line.hover_generation == Some(generation))
-        })
+        });
+        AlertLineVisit {
+            stop_breathing,
+            left_temporary,
+        }
     }
 
     fn alert_at_point<'a>(&self, chart: &'a Chart, point: Pos2) -> Option<&'a super::AlertLine> {
@@ -1612,8 +1631,10 @@ pub fn show(
             // Price alerts: an alarm clock and the price on the scale, and a line
             // under the other labels' lines when Alert lines are on (or
             // while its tag is dragged, to show where it's going).
+            let mut animating_alert = false;
+            let time = ui.input(|input| input.time);
             for a in &chart.alerts {
-                let a_col = c32(if a.triggered {
+                let base_color = c32(if a.triggered {
                     chart.style.triggered_alert_color
                 } else {
                     chart.style.alert_color
@@ -1627,13 +1648,30 @@ pub fn show(
                 if yy < g.rect.top() || yy > g.rect.bottom() {
                     continue;
                 }
+                let strength = if a.pulse_generation.is_some() {
+                    animating_alert = true;
+                    alert_breath(time)
+                } else {
+                    0.0
+                };
+                let a_col = motion::lerp_color(base_color, Color32::WHITE, strength * 0.2);
                 if chart.style.alert_lines || a.triggered || dragged {
+                    let clipped = clip_painter(g.rect);
+                    let y = snap(yy, ppp);
+                    let width = chart.style.alert_width.max(1) as f32;
+                    if strength > 0.0 {
+                        clipped.hline(
+                            g.rect.x_range(),
+                            y,
+                            Stroke::new(width + 5.0, motion::with_alpha(base_color, strength * 0.20)),
+                        );
+                    }
                     styled_hline(
-                        &clip_painter(g.rect),
+                        &clipped,
                         g.rect.left(),
                         g.rect.right(),
-                        snap(yy, ppp),
-                        Stroke::new(chart.style.alert_width.max(1) as f32, a_col),
+                        y,
+                        Stroke::new(width + 1.65 * strength, a_col),
                         chart.style.alert_style,
                     );
                 }
@@ -1643,6 +1681,9 @@ pub fn show(
                     format::price(price, prec)
                 };
                 tags.push((yy, text, a_col, None, Some(a.id)));
+            }
+            if animating_alert {
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
             }
             // The pre-market or after-hours price, unless those bars show.
             if let Some(e) = chart.extended_now().filter(|_| !chart.shows_ext()) {
@@ -4578,6 +4619,108 @@ mod tests {
     use opentern_series::study::Instance;
 
     #[test]
+    fn a_fired_line_keeps_breathing_until_its_price_tag_is_visited() {
+        use crate::alerts::Hit;
+        use crate::drive::Driver;
+        use opentern_engine::alerts::{Alert, Condition, Freq, Op};
+        use opentern_series::Rgba;
+
+        let mut d = Driver::new("alert-breathing");
+        let close = d.app.chart.bars.last().unwrap().close;
+        let level = close - 29.0;
+        let scale = &mut d.app.chart.panes[0].scale;
+        scale.auto = false;
+        scale.lo = close - 100.0;
+        scale.hi = close + 100.0;
+        d.app.chart.style.triggered_alert_lines = true;
+        d.app.chart.style.alert_width = 1;
+        d.app.chart.style.alert_style = LineStyle::Solid;
+        d.app.save_alert(Alert {
+            symbol: d.app.chart.symbol.id.clone(),
+            freq: Freq::Once,
+            keep_triggered_line: true,
+            condition: Condition::Price {
+                op: Op::Crossing,
+                value: level,
+            },
+            notify: false,
+            sound: false,
+            ..Alert::default()
+        });
+        let id = d.app.alerts.list[0].0.id;
+        let fire = |d: &mut Driver| {
+            d.app.alerts.fire(
+                &mut d.app.store,
+                Hit::price(0),
+                close,
+                [Rgba::hex(0x00aa66), Rgba::hex(0xcc3344)],
+                None,
+            );
+        };
+        fire(&mut d);
+        let frame = |d: &mut Driver, time: f64, point: Option<Pos2>| {
+            let raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, d.screen)),
+                time: Some(time),
+                events: point.map(egui::Event::PointerMoved).into_iter().collect(),
+                ..Default::default()
+            };
+            let mut output = d.ctx.run_ui(raw, |ui| {
+                d.app.run_logic(ui.ctx());
+                d.app.frame(ui);
+            });
+            output.textures_delta.clear();
+            let y = d.app.chart_ui.alert_price_scale.unwrap().y(level);
+            output
+                .shapes
+                .iter()
+                .filter_map(|item| match &item.shape {
+                    egui::Shape::LineSegment { points, stroke }
+                        if (points[0].y - y).abs() < 1.0
+                            && (points[1].y - y).abs() < 1.0
+                            && stroke.color.a() > 200
+                            && (points[1].x - points[0].x).abs() > 100.0 =>
+                    {
+                        Some(stroke.width)
+                    }
+                    _ => None,
+                })
+                .fold(0.0, f32::max)
+        };
+        let low = frame(&mut d, 4.8, None::<Pos2>);
+        assert!(low > 0.0, "expected a visible line");
+        let high = frame(&mut d, 5.4, None);
+        assert!(
+            high > low + 1.0,
+            "the line should still pulse after several cycles, low={low}, high={high}"
+        );
+        let tag = d
+            .app
+            .chart_ui
+            .alert_tags
+            .iter()
+            .find(|(tag, _)| *tag == id)
+            .unwrap()
+            .1
+            .center();
+        frame(&mut d, 5.41, Some(tag));
+        let after = frame(&mut d, 6.6, Some(pos2(10.0, 10.0)));
+        assert!(
+            (after - low).abs() < 0.1,
+            "leaving an acknowledged pinned line should keep it still"
+        );
+        assert_eq!(d.app.alerts.list[0].0.triggered_level, Some(level));
+        // The next firing on that same alert has its own highlight.
+        fire(&mut d);
+        assert!(frame(&mut d, 7.8, None) > low + 1.0);
+        // Visiting the line itself is equivalent to visiting the tag.
+        let y = d.app.chart_ui.alert_price_scale.unwrap().y(level);
+        let on_line = pos2(d.app.chart_ui.main_rect.center().x, y);
+        frame(&mut d, 7.81, Some(on_line));
+        assert!((frame(&mut d, 9.0, Some(pos2(10.0, 10.0))) - low).abs() < 0.1);
+    }
+
+    #[test]
     fn alert_hover_banner_covers_overlapping_alert_and_crosshair_strokes() {
         use super::super::AlertLine;
         use egui::Shape;
@@ -4604,6 +4747,7 @@ mod tests {
         let line = |id, dy, label: &str, triggered| AlertLine {
             triggered,
             hover_generation: None,
+            pulse_generation: None,
             movable: true,
             id,
             price: close - dy * 200.0 / pane.height() as f64,
