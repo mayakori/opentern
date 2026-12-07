@@ -881,7 +881,7 @@ impl App {
                         if inside {
                             let x = Rect::from_center_size(logo_center, vec2(20.0, 20.0));
                             let xr = ui.interact(x, resp.id.with("x"), Sense::click());
-                            let c = motion::with_alpha(motion::lerp_color(t.text3, t.neg, motion::hover(&xr)), hov);
+                            let c = if ui.rect_contains_pointer(x) { t.neg } else { t.text3 };
                             p.text(logo_center, Align2::CENTER_CENTER, ph::X, theme::regular(12.0), c);
                             if xr.clicked() {
                                 acts.push(Act::Remove(k));

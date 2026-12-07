@@ -2737,6 +2737,42 @@ mod formula_tests {
     }
 
     #[test]
+    fn watchlist_remove_icon_uses_its_final_color_on_the_first_frame() {
+        fn icon(shape: &egui::Shape, row: Rect) -> Option<(Pos2, egui::Color32)> {
+            match shape {
+                egui::Shape::Text(t) if t.galley.text() == crate::icons::ph::X => {
+                    let center = t.galley.rect.translate(t.pos.to_vec2()).center();
+                    (center.x < row.left() && (center.y - row.center().y).abs() < 2.0)
+                        .then_some((center, t.galley.job.sections[0].format.color))
+                }
+                egui::Shape::Vec(v) => v.iter().find_map(|s| icon(s, row)),
+                _ => None,
+            }
+        }
+        let mut d = Driver::new("watch-remove-instant");
+        let sym = d.app.watchlist()[1].clone();
+        let row = d.text_rect(sym.ticker()).unwrap();
+        let theme = d.app.t();
+        let mut first_frame = |pos| {
+            d.time += 1.0 / 60.0;
+            let raw = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, d.screen)),
+                time: Some(d.time),
+                events: vec![Event::PointerMoved(pos)],
+                ..Default::default()
+            };
+            let mut out = d.ctx.run_ui(raw, |ui| d.app.frame(ui));
+            out.textures_delta.clear();
+            out.shapes.iter().find_map(|s| icon(&s.shape, row))
+        };
+        let (button, color) = first_frame(row.center()).expect("row entry must draw the remove icon");
+        assert_eq!(color, theme.text3, "no fade on row entry");
+        assert_eq!(first_frame(button).unwrap().1, theme.neg, "no color tween on the button");
+        assert_eq!(first_frame(row.center()).unwrap().1, theme.text3);
+        assert!(first_frame(pos2(300.0, 300.0)).is_none(), "leave restores the logo immediately");
+    }
+
+    #[test]
     fn watchlist_hover_keeps_the_change_and_removes_from_the_left() {
         let mut d = Driver::new("watch-hover-remove");
         d.screen = vec2(1000.0, 640.0);
