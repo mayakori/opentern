@@ -69,8 +69,14 @@ Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\THIRD-PARTY-LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Opentern"; Filename: "{app}\opentern.exe"; Comment: "Market analysis terminal"
+Name: "{autoprograms}\Opentern"; Filename: "{app}\opentern.exe"; Comment: "Market analysis terminal"; AppUserModelID: "OpenTern.Desktop"; AppUserModelToastActivatorCLSID: "{{B9F1BEB5-E791-4E42-9B09-D3228A9516A5}"
 Name: "{autodesktop}\Opentern"; Filename: "{app}\opentern.exe"; Tasks: desktopicon
+
+[Registry]
+Root: HKA; Subkey: "Software\Classes\opentern-alert"; ValueType: string; ValueData: "URL:OpenTern alert"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\opentern-alert"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\opentern-alert\shell\open\command"; ValueType: string; ValueData: """{app}\opentern.exe"" --alert-history"
+Root: HKA; Subkey: "Software\Classes\AppUserModelId\OpenTern.Desktop"; ValueType: string; ValueName: "DisplayName"; ValueData: "OpenTern"; Flags: uninsdeletekey
 
 [Run]
 Filename: "{app}\opentern.exe"; Description: "{cm:LaunchProgram,Opentern}"; Flags: nowait postinstall skipifsilent

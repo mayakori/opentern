@@ -190,6 +190,10 @@ pub struct Alert {
     pub created: i64,
     pub fired: u32,
     pub last_fired: Option<i64>,
+    /// Optionally stop a recurring alert after its next firing.
+    pub pause_after_fire: bool,
+    /// The price condition's level at its most recent firing, until rearmed.
+    pub triggered_level: Option<f64>,
     /// The symbol's details, so it can be watched with no chart open.
     pub sym: Option<opentern_core::Symbol>,
     /// Plot and script alerts: the study to run when it isn't on a chart.
@@ -227,6 +231,8 @@ impl Default for Alert {
             created: 0,
             fired: 0,
             last_fired: None,
+            pause_after_fire: false,
+            triggered_level: None,
             sym: None,
             study_spec: None,
         }

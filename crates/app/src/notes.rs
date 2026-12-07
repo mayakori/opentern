@@ -10,13 +10,16 @@ use egui::{CornerRadius, Sense, Ui, pos2, vec2};
 use std::time::Instant;
 
 #[derive(Clone, Debug)]
+enum NoteTarget { Path(std::path::PathBuf), AlertHistory }
+
+#[derive(Clone, Debug)]
 pub struct Note {
     pub time: i64,
     pub icon: &'static str,
     pub title: String,
     pub body: String,
     /// A file or folder the note is about (opened on click).
-    pub path: Option<std::path::PathBuf>,
+    target: Option<NoteTarget>,
     /// Something wrong right now (the proxy isn't answering): tinted red,
     /// its card stays until put away or until the app clears it by this key.
     pub alert: Option<&'static str>,
@@ -37,7 +40,7 @@ impl App {
             icon,
             title: title.into(),
             body: body.into(),
-            path,
+            target: path.map(NoteTarget::Path),
             alert: None,
         };
         self.push_note(n);
@@ -52,7 +55,7 @@ impl App {
             icon,
             title: title.into(),
             body: body.into(),
-            path: None,
+            target: None,
             alert: Some(key),
         };
         self.push_note(n);
@@ -65,6 +68,25 @@ impl App {
         self.notes.toasts.retain(|(n, _)| n.alert != Some(key));
         if self.notes.toasts.len() != before {
             self.egui_ctx.request_repaint();
+        }
+    }
+
+    pub(crate) fn notify_firing(&mut self, title: &str, body: &str) {
+        self.push_note(Note {
+            time: jiff::Timestamp::now().as_millisecond(), icon: ph::ALARM, title: title.into(),
+            body: body.into(), target: Some(NoteTarget::AlertHistory), alert: None,
+        });
+    }
+
+    pub(crate) fn show_alert_history(&mut self) {
+        self.layout.widget = Some(crate::shell::Widget::Alerts);
+        self.alerts.history = true;
+    }
+
+    fn open_note_target(&mut self, target: NoteTarget) {
+        match target {
+            NoteTarget::Path(path) => crate::app::open_path(&path),
+            NoteTarget::AlertHistory => self.show_alert_history(),
         }
     }
 
@@ -147,9 +169,9 @@ impl App {
         if let Some(k) = close.or(open) {
             let (note, _) = self.notes.toasts.remove(k);
             if open.is_some()
-                && let Some(p) = note.path
+                && let Some(target) = note.target
             {
-                crate::app::open_path(&p);
+                self.open_note_target(target);
             }
         }
     }
@@ -186,7 +208,7 @@ impl App {
                     let h = 16.0 + 18.0 + body.as_ref().map(|g| g.size().y + 2.0).unwrap_or(0.0) + 12.0;
                     let (r, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
                     let p = ui.painter();
-                    let hover = crate::motion::hover_if(&resp, ui.rect_contains_pointer(r) && n.path.is_some());
+                    let hover = crate::motion::hover_if(&resp, ui.rect_contains_pointer(r) && n.target.is_some());
                     if hover > 0.0 {
                         p.rect_filled(r, 8, crate::motion::with_alpha(t.hover_wash(), hover));
                     }
@@ -215,14 +237,14 @@ impl App {
                         p.galley(egui::pos2(r.left() + text_x, ty + 11.0), g, t.text2);
                     }
                     if resp.clicked()
-                        && let Some(p) = &n.path
+                        && let Some(p) = &n.target
                     {
                         open = Some(p.clone());
                     }
                 }
             });
-        if let Some(p) = open {
-            crate::app::open_path(&p);
+        if let Some(target) = open {
+            self.open_note_target(target);
         }
         let _ = ph::BELL;
     }

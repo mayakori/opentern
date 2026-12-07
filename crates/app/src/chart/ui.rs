@@ -826,7 +826,7 @@ pub fn show(
     // only while the lines show (the tags on the scale are on their own).
     let mut alert_used = false;
     if interactive
-        && chart.style.alert_lines
+        && (chart.style.alert_lines || chart.style.triggered_alert_lines)
         && !paper_used
         && !tools.tool.is_drawing()
         && !cui.draw.busy()
@@ -837,7 +837,7 @@ pub fn show(
         } else {
             0.01
         };
-        for a in &chart.alerts {
+        for a in chart.alerts.iter().filter(|a| chart.style.alert_lines || a.triggered) {
             let price = match cui.alert_drag {
                 Some((id, v)) if id == a.id => v,
                 _ => a.price,
@@ -847,9 +847,9 @@ pub fn show(
                 continue;
             }
             let band = Rect::from_x_y_ranges(g.rect.x_range(), yy - 4.0..=yy + 4.0);
-            let r = ui.interact(band, Id::new(("alert-line", chart.id, a.id)), Sense::click_and_drag());
+            let r = ui.interact(band, Id::new(("alert-line", chart.id, a.id)), if a.movable { Sense::click_and_drag() } else { Sense::click() });
             if r.hovered() || r.dragged() {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+                ui.ctx().set_cursor_icon(if a.movable { egui::CursorIcon::ResizeVertical } else { egui::CursorIcon::PointingHand });
                 alert_used = true;
             }
             if r.dragged()
@@ -1050,9 +1050,10 @@ pub fn show(
             0.01
         };
         for (id, r) in cui.alert_tags.clone() {
-            let resp = ui.interact(r, Id::new(("alert-tag", chart.id, id)), Sense::click_and_drag());
+            let movable = chart.alerts.iter().any(|a| a.id == id && a.movable);
+            let resp = ui.interact(r, Id::new(("alert-tag", chart.id, id)), if movable { Sense::click_and_drag() } else { Sense::click() });
             if resp.hovered() || resp.dragged() {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+                ui.ctx().set_cursor_icon(if movable { egui::CursorIcon::ResizeVertical } else { egui::CursorIcon::PointingHand });
             }
             if resp.clicked() {
                 actions.push(Action::EditAlert(id));
@@ -1519,8 +1520,8 @@ pub fn show(
             // Price alerts: an alarm clock and the price on the scale, and a line
             // under the other labels' lines when Alert lines are on (or
             // while its tag is dragged, to show where it's going).
-            let a_col = c32(chart.style.alert_color);
             for a in &chart.alerts {
+                let a_col = c32(if a.triggered { chart.style.triggered_alert_color } else { chart.style.alert_color });
                 let dragged = cui.alert_drag.is_some_and(|(id, _)| id == a.id);
                 let price = match cui.alert_drag {
                     Some((id, v)) if id == a.id => v,
@@ -1530,7 +1531,7 @@ pub fn show(
                 if yy < g.rect.top() || yy > g.rect.bottom() {
                     continue;
                 }
-                if chart.style.alert_lines || dragged {
+                if chart.style.alert_lines || a.triggered || dragged {
                     styled_hline(
                         &clip_painter(g.rect),
                         g.rect.left(),
@@ -1549,7 +1550,7 @@ pub fn show(
                 // Its name at the left while the pointer is on its line, as
                 // the paper orders' tags (the tag's own tooltip names it
                 // without the line).
-                let near = (chart.style.alert_lines
+                let near = ((chart.style.alert_lines || a.triggered)
                     && pointer.is_some_and(|p| g.rect.contains(p) && (p.y - yy).abs() <= 5.0))
                     || dragged;
                 if near {

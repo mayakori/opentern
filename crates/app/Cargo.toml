@@ -60,6 +60,7 @@ arboard = "3.6.1"
 # Windows: glow (OpenGL) first, with wgpu (Direct3D 12, including its software
 # rasterizer) as the fallback for machines without a usable OpenGL driver.
 [target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = ["Data_Xml_Dom", "UI_Notifications"] }
 eframe = { version = "0.36.2", default-features = false, features = ["glow", "wgpu", "default_fonts", "persistence"] }
 windows-sys = { version = "0.61", features = ["Win32_Media_Audio", "Win32_System_Console", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 

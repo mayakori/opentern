@@ -356,6 +356,8 @@ pub enum Undone {
 /// An active price alert drawn on the chart.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AlertLine {
+    pub triggered: bool,
+    pub movable: bool,
     pub id: i64,
     pub price: f64,
     /// Its name, or what it watches ("Price crossing 70000").

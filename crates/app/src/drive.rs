@@ -3611,6 +3611,8 @@ mod formula_tests {
             symbol: "BINANCE:BTCUSDT".into(),
             time: 1_764_000_000_000,
             message: "Check the volume".into(),
+            level: None,
+            market_price: None,
         });
         let texts = d.texts();
         assert!(texts.iter().any(|s| s == "BTC breakout"));

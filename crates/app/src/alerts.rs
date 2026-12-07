@@ -45,10 +45,10 @@ fn revert_edit(current: &Alert, from: &Alert, to: &Alert) -> Alert {
             }
         )+ };
     }
-    restore_fields!(name, symbol, tf, condition, freq, expires, message, notify,
+    restore_fields!(name, symbol, tf, condition, freq, pause_after_fire, expires, message, notify,
                     sound, webhook, telegram, email, sym, study_spec);
     if current.fired == from.fired && current.last_fired == from.last_fired {
-        restore_fields!(active);
+        restore_fields!(active, triggered_level);
     }
     next
 }
@@ -111,12 +111,32 @@ pub struct Fired {
     pub symbol: String,
     pub time: i64,
     pub message: String,
+    #[serde(default)]
+    pub level: Option<f64>,
+    #[serde(default)]
+    pub market_price: Option<f64>,
+}
+
+impl Fired {
+    fn display_message(&self) -> String {
+        let mut parts = Vec::new();
+        if let Some(level) = self.level {
+            parts.push(format!("{} {}", tr("Alert level"), num(level)));
+        }
+        if let Some(price) = self.market_price {
+            parts.push(format!("{} {}", tr("Market price"), num(price)));
+        }
+        let message = shown(&self.symbol, &self.message);
+        if parts.is_empty() { return message; }
+        format!("{} · {}\n{}", self.symbol.rsplit(':').next().unwrap_or(&self.symbol), parts.join(" · "), message)
+    }
 }
 
 /// What the delivery thread sends.
 pub struct Delivery {
     pub title: String,
     pub body: String,
+    pub desktop_body: String,
     pub notify: bool,
     pub sound: bool,
     #[cfg(windows)]
@@ -164,18 +184,16 @@ fn deliverer() -> Option<(Sender<Delivery>, std::thread::JoinHandle<()>)> {
 
 fn deliver(d: &Delivery) {
     if d.notify {
-        let mut n = notify_rust::Notification::new();
-        n.summary(&d.title).body(&d.body).appname("Opentern");
-        // Windows price alerts play separately so Do Not Disturb can suppress the banner.
         #[cfg(windows)]
-        if d.sound && !d.price_alert {
-            n.sound_name("Default");
-        }
+        let result = crate::windows_toast::show(&d.title, &d.desktop_body, d.sound && !d.price_alert);
         #[cfg(not(windows))]
-        if d.sound {
-            n.sound_name("message-new-instant");
-        }
-        if let Err(e) = n.show() {
+        let result = {
+            let mut n = notify_rust::Notification::new();
+            n.summary(&d.title).body(&d.desktop_body).appname("Opentern");
+            if d.sound { n.sound_name("message-new-instant"); }
+            n.show().map(|_| ())
+        };
+        if let Err(e) = result {
             crate::diag::crumb(format!("desktop notification failed: {e}"));
         }
     }
@@ -265,7 +283,14 @@ impl Alerts {
             .alerts()
             .into_iter()
             .filter_map(|(id, json)| {
-                let mut a: Alert = serde_json::from_str(&json).ok()?;
+                let record: serde_json::Value = serde_json::from_str(&json).ok()?;
+                let legacy = record.get("triggered_level").is_none();
+                let mut a: Alert = serde_json::from_value(record).ok()?;
+                if legacy && !a.active && a.fired > 0 && a.freq == Freq::Once
+                    && let Condition::Price { value, .. } = a.condition
+                {
+                    a.triggered_level = Some(value);
+                }
                 a.id = id;
                 Some((a, Watch::default()))
             })
@@ -440,7 +465,12 @@ impl Alerts {
         let a = &mut self.list[i].0;
         a.fired += 1;
         a.last_fired = Some(now);
-        if a.freq == Freq::Once {
+        a.triggered_level = match a.condition {
+            Condition::Price { value, .. } => Some(value),
+            Condition::Line { .. } => self.fed.get(&a.id).map(|(_, level, _)| *level),
+            _ => None,
+        }.filter(|v| v.is_finite());
+        if a.freq == Freq::Once || a.pause_after_fire {
             a.active = false;
         }
         let a = a.clone();
@@ -473,6 +503,8 @@ impl Alerts {
             symbol: a.symbol.clone(),
             time: now,
             message: message.clone(),
+            level: a.triggered_level,
+            market_price: price.is_finite().then_some(price),
         };
         if let Ok(j) = serde_json::to_string(&f)
             && let Err(e) = store.log_alert(a.id, now, &j)
@@ -491,6 +523,7 @@ impl Alerts {
             let email = a.email.then(|| email_to(store)).flatten();
             let _ = tx.send(Delivery {
                 title: format!("Opentern: {name}"),
+                desktop_body: f.display_message(),
                 body,
                 notify: a.notify,
                 sound: a.sound,
@@ -591,6 +624,11 @@ impl App {
     pub(crate) fn save_alert(&mut self, mut a: Alert) {
         self.fill_alert_context(&mut a);
         let before = self.alerts.list.iter().find(|(old, _)| old.id == a.id).map(|(old, _)| old.clone());
+        if let Some(old) = &before
+            && ((!old.active && a.active) || old.condition != a.condition)
+        {
+            a.triggered_level = None;
+        }
         if before.as_ref() == Some(&a) { return; }
         let after = before.as_ref().map(|_| Box::new(a.clone()));
         if let Some(id) = self.alerts.save(&mut self.store, a) {
@@ -648,29 +686,34 @@ impl App {
     pub(crate) fn alert_lines(&mut self) {
         use std::hash::{Hash, Hasher};
         let on = self.chart.style.alert_lines || self.chart.style.alert_tags;
-        let price_alerts = || {
-            self.alerts.list.iter().filter_map(|(a, _)| match a.condition {
-                Condition::Price { value, .. } if on && a.active && a.symbol == self.chart.symbol.id => {
-                    Some((a, value))
-                }
+        let show_triggered = self.chart.style.triggered_alert_lines;
+        let price_alerts = || self.alerts.list.iter().filter_map(|(a, _)| {
+            if a.symbol != self.chart.symbol.id { return None; }
+            if show_triggered && let Some(level) = a.triggered_level {
+                return Some((a, level, true));
+            }
+            match a.condition {
+                Condition::Price { value, .. } if on && a.active => Some((a, value, false)),
                 _ => None,
-            })
-        };
+            }
+        });
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        for (a, value) in price_alerts() {
-            (a.id, value.to_bits(), &a.name, &a.message, &a.condition.summary()).hash(&mut h);
+        for (a, value, triggered) in price_alerts() {
+            (a.id, value.to_bits(), triggered, a.active, &a.name, &a.message, &a.condition.summary()).hash(&mut h);
         }
         let sig = h.finish();
-        if sig == self.chart.alerts_sig {
-            return;
-        }
-        let lines = price_alerts()
-            .map(|(a, value)| crate::chart::AlertLine {
-                id: a.id,
-                price: value,
-                label: title(a).map_or_else(|| condition(&a.condition), str::to_string),
-            })
-            .collect();
+        if sig == self.chart.alerts_sig { return; }
+        let lines = price_alerts().map(|(a, price, triggered)| crate::chart::AlertLine {
+            id: a.id,
+            price,
+            triggered,
+            movable: a.active && matches!(a.condition, Condition::Price { .. }),
+            label: if triggered {
+                format!("{} · {}", tr("Triggered"), title(a).map_or_else(|| condition(&a.condition), str::to_string))
+            } else {
+                title(a).map_or_else(|| condition(&a.condition), str::to_string)
+            },
+        }).collect();
         self.chart.alerts = lines;
         self.chart.alerts_sig = sig;
     }
@@ -858,7 +901,7 @@ impl App {
                 None => w.probe(a, now),
             });
         for (i, msg) in fire {
-            self.fire_alert(i, msg);
+            if self.alerts.list[i].0.active { self.fire_alert(i, msg); }
         }
     }
 
@@ -869,8 +912,7 @@ impl App {
             .or_else(|| self.alerts.watcher.price(&symbol))
             .unwrap_or(f64::NAN);
         let f = self.alerts.fire(&mut self.store, i, price, script_message);
-        let body = shown(&f.symbol, &f.message);
-        self.notify(crate::icons::ph::ALARM, &f.name, &body, None);
+        self.notify_firing(&f.name, &f.display_message());
         self.egui_ctx.request_repaint();
     }
 
@@ -887,7 +929,7 @@ impl App {
         } else {
             msg!("{n} alerts fired while Opentern was closed")
         };
-        self.notify(crate::icons::ph::ALARM, &title, "", None);
+        self.notify_firing(&title, "");
     }
 
     /// The window is closing: alerts carry on in the background process
@@ -1112,7 +1154,7 @@ impl App {
                     let name = crate::format::elide_to(p, &f.name, &font, r.width() - tw - 30.0);
                     p.text(pos2(r.left() + 10.0, y1), Align2::LEFT_CENTER, name, font, t.text);
                     let font = theme::regular(12.5);
-                    let message = shown(&f.symbol, &f.message);
+                    let message = f.display_message().replace('\n', " · ");
                     let what = crate::format::elide_to(p, &message, &font, r.width() - 20.0);
                     p.text(pos2(r.left() + 10.0, y2), Align2::LEFT_CENTER, &what, font, t.text2);
                     // Cut short: the whole message on hover.

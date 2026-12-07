@@ -641,6 +641,8 @@ impl App {
                         symbol: name.into(),
                         time: now - k as i64 * 3_600_000,
                         message: message.into(),
+                        level: None,
+                        market_price: None,
                     });
                 }
             } else if part == "note" {
@@ -1762,7 +1764,9 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         ui.add_space(6.0);
-                        crate::dialogs::color::color_button(ui, &t, &mut style.alert_color);
+                        let triggered = self.chart.alerts.iter().any(|line| line.id == id && line.triggered);
+                        let ink = if triggered { &mut style.triggered_alert_color } else { &mut style.alert_color };
+                        crate::dialogs::color::color_button(ui, &t, ink);
                         w::vdivider(ui, &t);
                         for (s, glyph, tip) in [
                             (LineStyle::Solid, ph::MINUS, tr("Solid")),
@@ -2766,6 +2770,7 @@ impl App {
         self.poll_claude();
         self.poll_overview(&ctx);
         self.claude_note_click(&ctx);
+        if crate::instance::take_history() { self.show_alert_history(); }
         self.shortcuts(&ctx);
         self.shell(ui);
         if std::mem::take(&mut self.cursor_alert_requested) && self.modal.is_none() {

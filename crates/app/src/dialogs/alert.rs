@@ -364,6 +364,14 @@ impl AlertForm {
                     });
                 }),
             );
+            if self.alert.freq == Freq::Once {
+                let mut paused = true;
+                ui.add_enabled_ui(false, |ui| {
+                    crate::widgets::checkbox(ui, &mut paused, tr("Pause after trigger"));
+                });
+            } else {
+                crate::widgets::checkbox(ui, &mut self.alert.pause_after_fire, tr("Pause after trigger"));
+            }
             crate::widgets::form_rule(ui, t);
             stacked(ui, t, tr("Message"), full, |ui| {
                 ui.add(

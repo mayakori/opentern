@@ -37,6 +37,8 @@ mod i18n;
 mod icons;
 mod indices;
 mod instance;
+#[cfg(windows)]
+mod windows_toast;
 mod keys;
 mod lab;
 mod layouts;
@@ -130,6 +132,7 @@ fn main() -> eframe::Result<()> {
             "--data-dir" => data_dir = args.next().map(PathBuf::from),
             "--demo" => demo = true,
             "--daemon" => daemon = true,
+            "--alert-history" => instance::request_history(),
             other => {
                 eprintln!("opentern: unknown option {other} (try --help)");
                 std::process::exit(2);

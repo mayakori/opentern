@@ -188,6 +188,7 @@ pub fn run(dir: PathBuf, demo: bool) -> i32 {
         alerts.watcher.sync(active.iter(), &|r| hub.send(r));
         let fire = alerts.evaluate(&mut store, |a, w, now| w.probe(a, now));
         for (i, msg) in fire {
+            if !alerts.list[i].0.active { continue; }
             let price = alerts.watcher.price(&alerts.list[i].0.symbol).unwrap_or(f64::NAN);
             alerts.fire(&mut store, i, price, msg);
             fired_away += 1;
