@@ -1,6 +1,6 @@
 # OpenTern 포크 변경 기록
 
-이 포크의 `main`은 [공식 v0.3.17](https://github.com/ahaan-shah/opentern/releases/tag/v0.3.17)을 기준으로 한다. [기존 로컬 수정 14개의 통합](https://github.com/mayakori/opentern/commit/4c4400b)과 [그리기 우클릭 취소](https://github.com/mayakori/opentern/commit/de667f4)를 포함한다.
+이 포크의 `main`은 [공식 v0.3.17](https://github.com/ahaan-shah/opentern/releases/tag/v0.3.17)을 기준으로 한다. [기존 로컬 수정 14개의 통합](https://github.com/mayakori/opentern/commit/4c4400b)과 [그리기 우클릭 취소](https://github.com/mayakori/opentern/commit/de667f4)를 포함한다. 이후 Windows 알림의 발동 종목 전환, 시간봉 Space 확정, 새 탭 기본 지표 템플릿과 발동선 Breathing을 추가했다. 현재 Windows 설치본의 소스 기준은 `6eb6ea2`다.
 
 - [기능별 변경과 다음 버전 이식 절차](docs/downstream/README.ko.md)
 - [가격 알림 회귀 검사와 공개 입력](docs/downstream/replay/README.md)
