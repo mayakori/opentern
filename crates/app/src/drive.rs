@@ -360,6 +360,68 @@ mod tests {
     }
 
     #[test]
+    fn drawing_right_click_cancels_only_the_unfinished_tool() {
+        let mut d = Driver::new("draw-right-cancel");
+        let a = d.at(0.31, 0.50);
+        let b = d.at(0.64, 0.34);
+        d.pick(Tool::TrendLine);
+        d.click(a);
+        d.click(b);
+        let saved = d.app.chart.drawings.clone();
+        assert_eq!(saved.len(), 1);
+        let end = d.at(0.53, 0.73);
+        d.pick(Tool::TrendLine);
+        d.click(d.at(0.40, 0.68));
+        assert!(d.app.chart_ui.draw.busy(), "there is a live first anchor");
+        d.right_click(end);
+        assert!(d.app.chart_menu.is_none(), "cancelling must consume this context click");
+        assert_eq!(d.app.layout.tool, Tool::Cross);
+        assert!(!d.app.chart_ui.draw.busy());
+        assert_eq!(d.app.chart.drawings, saved, "completed objects remain untouched");
+        d.click(end);
+        assert_eq!(d.app.chart.drawings, saved, "left click cannot finish the cancelled line");
+        d.right_click(end);
+        assert!(d.app.chart_menu.is_some(), "next plain right click still opens the chart menu");
+    }
+
+    #[test]
+    fn drawing_right_click_also_disarms_before_the_first_point_and_on_the_scale() {
+        let mut d = Driver::new("draw-right-armed");
+        d.pick(Tool::HorizontalLine);
+        d.right_click(d.at(0.55, 0.52));
+        assert_eq!(d.app.layout.tool, Tool::Cross);
+        assert!(d.app.chart_menu.is_none());
+        d.pick(Tool::Triangle);
+        d.click(d.at(0.30, 0.45));
+        d.click(d.at(0.52, 0.60));
+        let plot = d.app.chart_ui.main_rect;
+        let scale = pos2(plot.right() + 18.0, plot.center().y);
+        d.right_click(scale);
+        assert!(!d.app.chart_ui.draw.busy());
+        assert!(d.app.scale_menu.is_none() && d.app.chart_menu.is_none());
+        assert!(d.app.chart.drawings.is_empty());
+        d.right_click(scale);
+        assert!(d.app.scale_menu.is_some(), "the ordinary scale menu is preserved");
+    }
+
+    #[test]
+    fn drawing_right_click_discards_a_brush_stroke_while_the_left_button_is_down() {
+        let mut d = Driver::new("draw-right-brush");
+        d.pick(Tool::Brush);
+        let a = d.at(0.32, 0.40);
+        let b = d.at(0.60, 0.62);
+        d.move_to(a);
+        d.frame(vec![Driver::button(a, true)]);
+        d.move_to(b);
+        assert!(d.app.chart_ui.draw.busy(), "unfinished brush stroke");
+        d.right_click(b);
+        d.frame(vec![Driver::button(b, false)]);
+        assert_eq!(d.app.layout.tool, Tool::Cross);
+        assert!(d.app.chart_menu.is_none());
+        assert!(d.app.chart.drawings.is_empty(), "releasing the left button must not commit the stroke");
+    }
+
+    #[test]
     fn place_move_undo_delete_a_trend_line() {
         let mut d = Driver::new("trend");
         assert!(d.app.chart_ui.main_rect.width() > 100.0, "chart laid out");

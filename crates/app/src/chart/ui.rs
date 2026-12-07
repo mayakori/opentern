@@ -75,6 +75,8 @@ pub enum Action {
 /// Interaction state that isn't worth saving.
 pub struct ChartUi {
     pub draw: super::drawing_ui::DrawUi,
+    /// A secondary press cancelled a tool. Its release must not open a chart menu.
+    pub(crate) cancelling_tool_click: bool,
     pub(crate) input_markers: InputMarkers,
     /// Where the main pane was last frame (the drawing toolbar sits on it).
     pub main_rect: Rect,
@@ -113,6 +115,7 @@ impl Default for ChartUi {
     fn default() -> Self {
         ChartUi {
             draw: Default::default(),
+            cancelling_tool_click: false,
             input_markers: Default::default(),
             main_rect: Rect::NOTHING,
             alert_price_scale: None,

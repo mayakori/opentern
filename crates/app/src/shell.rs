@@ -1632,6 +1632,22 @@ impl App {
             && self.price_menu.is_none()
             && self.chart_menu.is_none()
             && !egui::Popup::is_any_open(ui.ctx());
+        // A drawing owns the secondary gesture from press through release, including
+        // a right-click while the primary button is still holding a brush stroke.
+        let armed = self.layout.tool != Tool::Cross || self.chart_ui.draw.measure().is_some_and(|m| !m.done);
+        if interactive && self.alert_menu.is_none() && self.scale_menu.is_none()
+            && !self.chart_ui.input_markers.is_placing()
+            && armed && ui.rect_contains_pointer(ui.max_rect())
+            && ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Secondary))
+        {
+            self.pick_tool(Tool::Cross);
+            self.chart_ui.cancelling_tool_click = true;
+        }
+        let cancel_click = self.chart_ui.cancelling_tool_click;
+        if cancel_click && !ui.input(|i| i.pointer.secondary_down()) {
+            self.chart_ui.cancelling_tool_click = false;
+        }
+        let interactive = interactive && !cancel_click;
         let saved = self.draw_styles.clone();
         let styles = move |tool| {
             saved
@@ -1648,7 +1664,13 @@ impl App {
             logos: Some(&self.logos),
         };
         let drawing_tool = tools.tool.is_drawing();
-        let actions = crate::chart::ui::show(ui, &mut self.chart, &mut self.chart_ui, t, interactive, &tools);
+        let mut actions = crate::chart::ui::show(ui, &mut self.chart, &mut self.chart_ui, t, interactive, &tools);
+        if cancel_click {
+            // Legends also register their own context widgets over the plot.
+            use crate::chart::ui::Action;
+            actions.retain(|a| !matches!(a, Action::ChartMenu { .. } | Action::ScaleMenu(_)
+                | Action::StudyMenu(..) | Action::CompareMenu(..) | Action::AlertMenu(..)));
+        }
         let finished = self.chart_ui.draw.finished;
         // A drawing tool stays picked until another is (or Esc), unless
         // Settings → Drawings says back to the cursor; zooming is always one

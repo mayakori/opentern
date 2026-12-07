@@ -302,7 +302,7 @@ impl InputMarkers {
         }
     }
 
-    pub(super) fn is_placing(&self) -> bool {
+    pub(crate) fn is_placing(&self) -> bool {
         self.placement
             .as_ref()
             .is_some_and(|p| !matches!(p.target, Target::Reset { paused: true, .. }) && !p.steps.as_slice().is_empty())

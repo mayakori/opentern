@@ -7,6 +7,8 @@ Moved out of `AGENTS.md` (Nov 2026) to keep the briefing short. Keep it current:
   shapes, text, icons) with flyouts that remember the last tool; anchored by time and
   price (`draw::TimeMap` interpolates between bars and extrapolates past the ends).
   Magnet, lock/hide all, remove menu, Eraser, Zoom (drag a range).
+  Right-click while a chart tool is armed or mid-stroke to discard the preview and return
+  to the crosshair. The next ordinary right-click opens the chart or scale menu.
 - Select, move (body or handles), Delete, Esc, undo/redo (Ctrl+Z/Y, top bar buttons),
   floating toolbar (colours, width, style, text, extend, labels, lock, "use this style
   for new drawings" → templates kind `drawing`, name = `Tool::key()`).
