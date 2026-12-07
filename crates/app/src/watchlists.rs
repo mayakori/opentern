@@ -791,7 +791,20 @@ impl App {
                         let y = rect.center().y;
                         ui.data_mut(|d| d.insert_temp(right_id, rect.right()));
                         let name_font = theme::medium(13.0);
-                        self.logos.paint(p, t, s, pos2(rect.left() + 15.0, y), 9.0);
+                        // Share the logo slot so neither the ticker nor the quotes move on hover.
+                        let logo_center = pos2(rect.left() + 15.0, y);
+                        if inside {
+                            let x = Rect::from_center_size(logo_center, vec2(20.0, 20.0));
+                            let xr = ui.interact(x, resp.id.with("x"), Sense::click());
+                            let c = motion::with_alpha(motion::lerp_color(t.text3, t.neg, motion::hover(&xr)), hov);
+                            p.text(logo_center, Align2::CENTER_CENTER, ph::X, theme::regular(12.0), c);
+                            if xr.clicked() {
+                                acts.push(Act::Remove(k));
+                                continue;
+                            }
+                        } else {
+                            self.logos.paint(p, t, s, logo_center, 9.0);
+                        }
                         let room = name_right - rect.left() - 30.0;
                         let name = crate::format::elide_to(p, s.ticker(), &name_font, room);
                         p.text(
@@ -808,19 +821,7 @@ impl App {
                             theme::regular(13.0),
                             if stale.is_some() { t.text3 } else { t.text },
                         );
-                        if inside {
-                            let x = Rect::from_center_size(pos2(rect.right() - 12.0, y), vec2(20.0, 20.0));
-                            let xr = ui.interact(x, resp.id.with("x"), Sense::click());
-                            let c = motion::with_alpha(motion::lerp_color(t.text3, t.neg, motion::hover(&xr)), hov);
-                            ui.painter()
-                                .text(x.center(), Align2::CENTER_CENTER, ph::X, theme::regular(12.0), c);
-                            if xr.clicked() {
-                                acts.push(Act::Remove(k));
-                                continue;
-                            }
-                        } else {
-                            p.text(pos2(col_chg, y), Align2::RIGHT_CENTER, &chg, theme::regular(13.0), col);
-                        }
+                        p.text(pos2(col_chg, y), Align2::RIGHT_CENTER, &chg, theme::regular(13.0), col);
                         if resp.drag_started() {
                             ui.data_mut(|d| d.insert_temp(drag_id, Some(k)));
                         }

@@ -2663,6 +2663,36 @@ mod formula_tests {
     }
 
     #[test]
+    fn watchlist_hover_keeps_the_change_and_removes_from_the_left() {
+        let mut d = Driver::new("watch-hover-remove");
+        d.screen = vec2(1000.0, 640.0);
+        let symbol = d.app.watchlist()[1].clone();
+        d.wait(|a| a.quotes.contains_key(&symbol.id));
+        let ticker = d.text_rect(symbol.ticker()).expect("watchlist ticker");
+        let on_row = |r: Rect| (r.center().y - ticker.center().y).abs() < 2.0;
+        let change = |d: &mut Driver| {
+            d.all_texts()
+                .into_iter()
+                .find(|(t, r)| t.ends_with('%') && on_row(*r) && r.left() > ticker.right())
+                .map(|(_, r)| r)
+        };
+        let before = change(&mut d).expect("change before hover");
+        d.move_to(ticker.center());
+        let hovered = change(&mut d).expect("change stays visible on hover");
+        assert_eq!(before.right(), hovered.right());
+        let remove = d
+            .text_rects(crate::icons::ph::X)
+            .into_iter()
+            .find(|r| on_row(*r) && r.right() < ticker.left())
+            .expect("remove button to the left of the ticker");
+        d.click(hovered.center());
+        assert_eq!(d.app.chart.symbol.id, symbol.id);
+        assert!(d.app.watching(&symbol.id));
+        d.click(remove.center());
+        assert!(!d.app.watching(&symbol.id));
+    }
+
+    #[test]
     fn watchlist_changes_line_up_under_their_heading() {
         let mut d = Driver::new("watch-columns");
         // Long enough to scroll (the rows then sit narrower than the header).
