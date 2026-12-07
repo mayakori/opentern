@@ -120,7 +120,8 @@ Moved out of `AGENTS.md` (Nov 2026) to keep the briefing short. Keep it current:
 - **Triggered lines.** A fired price or line alert retains its firing level, including
   when the trigger stops the alert. A chart can show triggered lines independently
   of its active line settings. A visit then departure from a line or its price tag
-  acknowledges only that firing, unless the line is pinned. The history entry and
+  acknowledges only that firing, unless the line is pinned. The chart follows actual pointer moves in order,
+  including moves delivered in one frame or while another window has keyboard focus. The history entry and
   the active state of a repeating alert survive acknowledgment. Alert history,
   app notifications and Windows banners use the recorded crossing direction and
   prices when present. Older history rows retain their original user text.

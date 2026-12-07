@@ -1921,6 +1921,96 @@ mod tests {
         assert_eq!(d.app.alerts.list[1].0.triggered_level, Some(levels[1]));
     }
 
+    /// Native windows can deliver both sides of a short visit in one repaint.
+    /// Passive hover should work when a different window has keyboard focus.
+    #[test]
+    fn temporary_alert_visits_survive_batched_input_and_background_hover() {
+        use crate::drive::Driver;
+        use egui::{Event, RawInput, Rect};
+        use opentern_engine::alerts::Op;
+        let mut d = Driver::new("alert-visit-pointer-path");
+        d.app.chart.style.triggered_alert_lines = true;
+        let scale = &d.app.chart.panes[0].scale;
+        let levels = [0.7 * scale.lo + 0.3 * scale.hi, 0.3 * scale.lo + 0.7 * scale.hi];
+        for level in levels {
+            d.app.save_alert(Alert {
+                symbol: d.app.chart.symbol.id.clone(),
+                active: false,
+                fired: 1,
+                triggered_level: Some(level),
+                triggered_unseen: true,
+                keep_triggered_line: false,
+                condition: Condition::Price {
+                    op: Op::Crossing,
+                    value: level,
+                },
+                notify: false,
+                sound: false,
+                ..Alert::default()
+            });
+        }
+        for _ in 0..3 {
+            d.frame(vec![]);
+        }
+        let tags: Vec<_> = d.app.chart_ui.alert_tags.iter().map(|(_, r)| r.center()).collect();
+        assert_eq!(tags.len(), 2);
+        let away = d.at(0.5, 0.05);
+        d.move_to(away);
+        let run = |d: &mut Driver, focused: bool, events: Vec<Event>| {
+            let raw = RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, d.screen)),
+                focused,
+                events,
+                ..Default::default()
+            };
+            let _ = d.ctx.run_ui(raw, |ui| {
+                d.app.run_logic(ui.ctx());
+                d.app.frame(ui);
+            });
+        };
+        // Hovering two tags in one event batch must acknowledge both on exit.
+        run(
+            &mut d,
+            true,
+            vec![
+                Event::PointerMoved(tags[0]),
+                Event::PointerMoved(tags[1]),
+                Event::PointerMoved(away),
+            ],
+        );
+        assert!(
+            d.app.alerts.list.iter().all(|(a, _)| a.triggered_level.is_none()),
+            "both observed visits must clear"
+        );
+        // Restore the same two rows as a new firing; no synthetic event may clear them.
+        for (i, level) in levels.into_iter().enumerate() {
+            let mut a = d.app.alerts.list[i].0.clone();
+            a.fired += 1;
+            a.triggered_level = Some(level);
+            a.triggered_unseen = true;
+            d.app.alerts.save(&mut d.app.store, a);
+        }
+        run(&mut d, true, vec![]);
+        run(&mut d, false, vec![Event::PointerMoved(tags[0])]);
+        let a = &d.app.alerts.list[0].0;
+        let b = &d.app.alerts.list[1].0;
+        assert_ne!(
+            a.triggered_unseen, b.triggered_unseen,
+            "the hovered firing alone stops breathing without keyboard focus"
+        );
+        assert!(a.triggered_level.is_some() && b.triggered_level.is_some());
+        run(&mut d, false, vec![Event::PointerMoved(away)]);
+        assert_eq!(
+            d.app
+                .alerts
+                .list
+                .iter()
+                .filter(|(a, _)| a.triggered_level.is_some())
+                .count(),
+            1
+        );
+    }
+
     #[test]
     fn watchlist_alerts_undo_and_redo_as_one_delete_all_step() {
         use crate::drive::Driver;

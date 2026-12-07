@@ -1714,13 +1714,15 @@ impl App {
             && self.chart_menu.is_none()
             && !drawing_tool
             && !self.chart_ui.draw.busy();
-        let visit = self.chart_ui.visit_triggered_line(ui, &self.chart, hover_enabled);
-        if let Some((id, firing)) = visit.stop_breathing {
-            self.stop_alert_breathing(id, firing);
-            ui.ctx().request_repaint();
-        }
-        if let Some((id, firing)) = visit.left_temporary {
-            self.acknowledge_alert_line(id, firing);
+        let visits = self.chart_ui.visit_triggered_line(ui, &self.chart, hover_enabled);
+        if !visits.is_empty() {
+            use crate::chart::ui::AlertLineVisit;
+            for visit in visits {
+                match visit {
+                    AlertLineVisit::Seen(id, generation) => self.stop_alert_breathing(id, generation),
+                    AlertLineVisit::Left(id, generation) => self.acknowledge_alert_line(id, generation),
+                }
+            }
             ui.ctx().request_repaint();
         }
     }

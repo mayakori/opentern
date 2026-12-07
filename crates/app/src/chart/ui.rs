@@ -142,56 +142,71 @@ impl Default for ChartUi {
     }
 }
 
-#[derive(Default)]
-pub(crate) struct AlertLineVisit {
-    pub stop_breathing: Option<(i64, u32)>,
-    pub left_temporary: Option<(i64, u32)>,
+pub(crate) enum AlertLineVisit {
+    Seen(i64, u32),
+    Left(i64, u32),
 }
 
 impl ChartUi {
-    /// Called after layout so hit testing uses the final (possibly displaced) price tags.
-    pub(crate) fn visit_triggered_line(&mut self, ui: &Ui, chart: &Chart, enabled: bool) -> AlertLineVisit {
+    /// Hit-test real pointer events against the painted lines and displaced tags.
+    pub(crate) fn visit_triggered_line(&mut self, ui: &Ui, chart: &Chart, enabled: bool) -> Vec<AlertLineVisit> {
+        let mut visits = Vec::new();
         if !enabled
             || self.alert_price_scale.is_none()
             || !chart.style.triggered_alert_lines
-            || ui.input(|i| !i.focused || i.pointer.any_down() || i.pointer.any_released())
+            || ui.input(|i| i.pointer.any_down() || i.pointer.any_released())
         {
             self.hovered_firing = None;
-            return AlertLineVisit::default();
+            return visits;
         }
-        // Repaints, zoom, incoming quotes and dialog closure are not pointer visits.
-        let Some(motion) = ui.input(|i| {
-            i.events.iter().rev().find_map(|e| match e {
-                egui::Event::PointerMoved(p) => Some(Some(*p)),
-                egui::Event::PointerGone => Some(None),
-                _ => None,
-            })
-        }) else {
-            return AlertLineVisit::default();
-        };
-        #[cfg(windows)]
-        if motion.is_none() && self.hovered_firing.is_some() && crate::multi::windows_alert_pointer(ui.ctx()).is_some()
+        if self.hovered_firing.is_none()
+            && !chart
+                .alerts
+                .iter()
+                .any(|a| a.pulse_generation.is_some() || a.hover_generation.is_some())
         {
-            // Windows can hide egui's pointer on a keystroke with the mouse still in the window.
-            return AlertLineVisit::default();
+            return visits;
         }
-        let line = motion
-            .filter(|&p| ui.ctx().layer_id_at(p) == Some(ui.layer_id()))
-            .and_then(|p| self.alert_at_point(chart, p));
-        let stop_breathing = line.and_then(|a| a.pulse_generation.map(|g| (a.id, g)));
-        let next = line.and_then(|a| a.hover_generation.map(|g| (a.id, g)));
-        let previous = std::mem::replace(&mut self.hovered_firing, next);
-        let left_temporary = previous.filter(|&(id, generation)| {
-            Some((id, generation)) != next
+        // A visible window can receive pointer moves without keyboard focus.
+        // Keep all of them: entry and exit can arrive in the same repaint.
+        let moves = ui.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|e| match e {
+                    egui::Event::PointerMoved(p) => Some(Some(*p)),
+                    egui::Event::PointerGone => Some(None),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        });
+        for motion in moves {
+            #[cfg(windows)]
+            if motion.is_none()
+                && self.hovered_firing.is_some()
+                && crate::multi::windows_alert_pointer(ui.ctx()).is_some()
+            {
+                // Windows can hide egui's pointer on a keystroke with the mouse still in the window.
+                continue;
+            }
+            let line = motion
+                .filter(|&p| ui.ctx().layer_id_at(p) == Some(ui.layer_id()))
+                .and_then(|p| self.alert_at_point(chart, p));
+            let seen = line.and_then(|a| a.pulse_generation.map(|g| (a.id, g)));
+            let next = line.and_then(|a| a.hover_generation.map(|g| (a.id, g)));
+            if let Some((id, generation)) = std::mem::replace(&mut self.hovered_firing, next)
+                && Some((id, generation)) != next
                 && chart
                     .alerts
                     .iter()
-                    .any(|line| line.id == id && line.hover_generation == Some(generation))
-        });
-        AlertLineVisit {
-            stop_breathing,
-            left_temporary,
+                    .any(|a| a.id == id && a.hover_generation == Some(generation))
+            {
+                visits.push(AlertLineVisit::Left(id, generation));
+            }
+            if let Some((id, generation)) = seen {
+                visits.push(AlertLineVisit::Seen(id, generation));
+            }
         }
+        visits
     }
 
     fn alert_at_point<'a>(&self, chart: &'a Chart, point: Pos2) -> Option<&'a super::AlertLine> {
