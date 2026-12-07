@@ -2483,7 +2483,12 @@ impl App {
         {
             return;
         }
-        if self.modal.is_some() || ctx.egui_wants_keyboard_input() || self.editor.tree_has_keys(ctx) {
+        let watch_keys = self.watchlist_has_focus(ctx);
+        if self.modal.is_some()
+            || (ctx.egui_wants_keyboard_input() && !watch_keys)
+            || (watch_keys && egui::Popup::is_any_open(ctx))
+            || self.editor.tree_has_keys(ctx)
+        {
             return;
         }
         // Settings has the chart's place: Esc closes it, nothing else
@@ -2496,6 +2501,9 @@ impl App {
                 self.settings = None;
             }
             return;
+        }
+        if watch_keys {
+            self.watchlist_arrow_keys(ctx);
         }
         // After a click in the agent panel (on a message, selecting its
         // text), typing goes on in its prompt box, not to symbol search.

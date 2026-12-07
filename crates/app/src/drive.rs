@@ -2663,6 +2663,80 @@ mod formula_tests {
     }
 
     #[test]
+    fn focused_watchlist_arrows_open_adjacent_visible_symbols() {
+        use crate::watchlists::Item;
+        let mut d = Driver::new("watch-arrows");
+        let syms = opentern_core::starter_watchlist();
+        let k = d.app.active_list;
+        d.app.watchlists[k].items = vec![
+            Item::Symbol(syms[0].clone()),
+            Item::Symbol(syms[1].clone()),
+            Item::Section { section: "Hidden".into(), collapsed: true },
+            Item::Symbol(syms[2].clone()),
+            Item::Section { section: "Visible".into(), collapsed: false },
+            Item::Symbol(syms[3].clone()),
+        ];
+        d.frame(vec![]);
+        let row = d.text_rect(syms[1].ticker()).expect("second watchlist row");
+        d.click(row.center());
+        assert_eq!(d.app.chart.symbol.id, syms[1].id);
+        d.move_to(d.at(0.32, 0.30)); // Moving the pointer does not move keyboard focus.
+        d.key(Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, syms[3].id, "skip closed sections and their headers");
+        d.key(Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, syms[3].id, "stop at the bottom");
+        d.key(Key::ArrowUp, Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, syms[1].id);
+        d.key(Key::ArrowUp, Modifiers::NONE);
+        d.key(Key::ArrowUp, Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, syms[0].id, "stop at the top");
+        d.click(d.at(0.32, 0.30));
+        d.move_to(row.center()); // Hover alone must not reclaim the keys.
+        d.key(Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, syms[0].id, "a chart click gives the keys back");
+    }
+
+    #[test]
+    fn watchlist_arrows_leave_menus_and_modified_keys_alone() {
+        let mut d = Driver::new("watch-arrow-focus");
+        let syms = d.app.watchlist();
+        let row = d.text_rect(syms[1].ticker()).unwrap();
+        d.click(row.center());
+        d.key(Key::ArrowDown, Modifiers::SHIFT);
+        assert_eq!(d.app.chart.symbol.id, syms[1].id);
+        d.right_click(row.center());
+        assert!(egui::Popup::is_any_open(&d.ctx));
+        d.key(Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, syms[1].id);
+        d.key(Key::Escape, Modifiers::NONE);
+        d.click(row.center());
+        d.frame(vec![Event::Text("A".into())]);
+        d.frame(vec![]);
+        assert!(matches!(d.app.modal, Some(crate::dialogs::Modal::Symbol(_))), "typing still opens symbol search");
+        d.key(Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(d.app.chart.symbol.id, syms[1].id, "search keeps its own arrow keys");
+    }
+
+    #[test]
+    fn watchlist_arrows_reveal_rows_beyond_the_viewport() {
+        use crate::watchlists::Item;
+        let mut d = Driver::new("watch-arrow-scroll");
+        d.screen = vec2(1000.0, 640.0);
+        let syms = opentern_core::indices();
+        assert!(syms.len() >= 19);
+        let k = d.app.active_list;
+        d.app.watchlists[k].items = syms.iter().cloned().map(Item::Symbol).collect();
+        d.frame(vec![]);
+        let row = d.text_rect(syms[0].ticker()).unwrap();
+        d.click(row.center());
+        for _ in 0..18 { d.key(Key::ArrowDown, Modifiers::NONE); }
+        assert_eq!(d.app.chart.symbol.id, syms[18].id);
+        for _ in 0..40 { d.frame(vec![]); }
+        assert!(d.labelled_rects().iter().any(|(t, rect, clip)| t==syms[18].ticker()
+            && rect.left()>row.left()-10.0 && clip.contains(rect.center()) && rect.center().y < d.screen.y));
+    }
+
+    #[test]
     fn watchlist_hover_keeps_the_change_and_removes_from_the_left() {
         let mut d = Driver::new("watch-hover-remove");
         d.screen = vec2(1000.0, 640.0);

@@ -45,6 +45,28 @@ impl Watchlist {
             .collect()
     }
 
+    fn adjacent_symbol(&self, current: &str, down: bool) -> Option<&Symbol> {
+        let at = self
+            .items
+            .iter()
+            .position(|item| matches!(item, Item::Symbol(s) if s.id == current));
+        let mut folded = false;
+        let mut visible = self.items.iter().enumerate().filter_map(|(i, item)| match item {
+            Item::Section { collapsed, .. } => {
+                folded = *collapsed;
+                None
+            }
+            Item::Symbol(s) if !folded => Some((i, s)),
+            Item::Symbol(_) => None,
+        });
+        if down {
+            visible.find(|(i, _)| at.is_none_or(|at| *i > at))
+        } else {
+            visible.filter(|(i, _)| at.is_none_or(|at| *i < at)).last()
+        }
+        .map(|(_, s)| s)
+    }
+
     fn sections(&self) -> Vec<(usize, String)> {
         self.items
             .iter()
@@ -353,8 +375,48 @@ impl App {
         ctx.data_mut(|d| d.insert_temp(state_id("rename"), Some(name)));
     }
 
+    pub(crate) fn watchlist_has_focus(&self, ctx: &egui::Context) -> bool {
+        self.layout.widget == Some(crate::shell::Widget::Watchlist) && ctx.memory(|m| m.has_focus(state_id("keyboard")))
+    }
+
+    /// Consume only plain vertical arrows. Repeats use the same chart-opening path as a row click.
+    pub(crate) fn watchlist_arrow_keys(&mut self, ctx: &egui::Context) {
+        let steps = ctx.input_mut(|i| {
+            let mut steps = Vec::new();
+            i.events.retain(|e| {
+                if let egui::Event::Key {
+                    key,
+                    modifiers,
+                    pressed: true,
+                    ..
+                } = e
+                    && !modifiers.any()
+                    && matches!(key, egui::Key::ArrowUp | egui::Key::ArrowDown)
+                {
+                    steps.push(*key == egui::Key::ArrowDown);
+                    false
+                } else {
+                    true
+                }
+            });
+            steps
+        });
+        if !steps.is_empty() {
+            ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+        }
+        for down in steps {
+            let list = &self.watchlists[self.active_list];
+            if let Some(s) = list.adjacent_symbol(&self.chart.symbol.id, down).cloned() {
+                ctx.data_mut(|d| d.insert_temp(state_id("reveal-symbol"), s.id.clone()));
+                self.open_symbol_synced(s);
+            }
+        }
+    }
+
     /// The watchlist widget.
     pub(crate) fn watchlist_widget(&mut self, ui: &mut Ui, t: &Theme) {
+        let area = ui.available_rect_before_wrap();
+        let keyboard = ui.interact(area, state_id("keyboard"), Sense::focusable_noninteractive());
         self.watchlist_header(ui, t);
         ui.add_space(2.0);
         if self.watchlist_search(ui, t) {
@@ -363,6 +425,25 @@ impl App {
         self.watchlist_switcher(ui, t);
         ui.add_space(6.0);
         self.watchlist_rows(ui, t);
+        if ui.is_enabled()
+            && self.modal.is_none()
+            && self.settings.is_none()
+            && !egui::Popup::is_any_open(ui.ctx())
+            && !ui.ctx().text_edit_focused()
+            && ui.rect_contains_pointer(area)
+            && ui.input(|i| i.pointer.primary_clicked())
+        {
+            keyboard.request_focus();
+        }
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                keyboard.id,
+                egui::EventFilter {
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            )
+        });
     }
 
     /// The list's name: a button with its menu (double-click renames), and
@@ -693,6 +774,7 @@ impl App {
         let dragging: Option<usize> = ui.data(|d| d.get_temp(drag_id)).flatten();
         let mut acts: Vec<Act> = Vec::new();
         let mut slots: Vec<(usize, Rect)> = Vec::new();
+        let reveal = ui.data_mut(|d| d.remove_temp::<String>(state_id("reveal-symbol")));
         let mut hidden = false;
         egui::ScrollArea::vertical().id_salt("watchlist-rows").show(ui, |ui| {
             for (k, item) in list.items.iter().enumerate() {
@@ -769,6 +851,9 @@ impl App {
                         let active = self.chart.symbol.id == s.id;
                         let (rect, resp) =
                             ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click_and_drag());
+                        if reveal.as_deref() == Some(s.id.as_str()) {
+                            resp.scroll_to_me(None);
+                        }
                         slots.push((k, rect));
                         // The pointer, not `hovered()`: the × button on top would
                         // otherwise take the hover, hide itself and flicker.
