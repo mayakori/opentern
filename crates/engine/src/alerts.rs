@@ -364,12 +364,18 @@ pub struct Watch {
 impl Watch {
     /// Rebase after a feed gap without discarding frequency throttles.
     pub fn reset_samples(&mut self) {
-        self.prev=None; self.last_in_bucket=None; self.prev_close=None;
+        self.prev = None;
+        self.last_in_bucket = None;
+        self.prev_close = None;
     }
     /// The actual pair used by the successful check, including the finished bar
     /// when the next bar has already opened on the opposite side of the level.
     pub fn firing_sample(&self, freq: Freq) -> Option<(f64, f64)> {
-        if freq == Freq::OncePerBarClose { self.prev_close } else { self.prev }
+        if freq == Freq::OncePerBarClose {
+            self.prev_close
+        } else {
+            self.prev
+        }
     }
 
     /// Feeds the current (value, level) at time `now`, in bar `bucket`

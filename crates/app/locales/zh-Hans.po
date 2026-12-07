@@ -6798,7 +6798,7 @@ msgid "Waiting for Windows"
 msgstr "正在等待 Windows"
 
 msgid "Waiting for a fresh timestamped price"
-msgstr "正在等待带时间戳的最新价格"
+msgstr "正在等待带时间标记的最新价格"
 
 msgid "Waiting for the other device"
 msgstr "正在等待另一台设备"

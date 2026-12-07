@@ -379,9 +379,15 @@ mod tests {
         assert!(!d.app.chart_ui.draw.busy());
         assert_eq!(d.app.chart.drawings, saved, "completed objects remain untouched");
         d.click(end);
-        assert_eq!(d.app.chart.drawings, saved, "left click cannot finish the cancelled line");
+        assert_eq!(
+            d.app.chart.drawings, saved,
+            "left click cannot finish the cancelled line"
+        );
         d.right_click(end);
-        assert!(d.app.chart_menu.is_some(), "next plain right click still opens the chart menu");
+        assert!(
+            d.app.chart_menu.is_some(),
+            "next plain right click still opens the chart menu"
+        );
     }
 
     #[test]
@@ -418,7 +424,10 @@ mod tests {
         d.frame(vec![Driver::button(b, false)]);
         assert_eq!(d.app.layout.tool, Tool::Cross);
         assert!(d.app.chart_menu.is_none());
-        assert!(d.app.chart.drawings.is_empty(), "releasing the left button must not commit the stroke");
+        assert!(
+            d.app.chart.drawings.is_empty(),
+            "releasing the left button must not commit the stroke"
+        );
     }
 
     #[test]
@@ -2214,7 +2223,7 @@ mod tests {
             freq: Freq::OncePerBar,
             ..Alert::default()
         });
-        d.wait(|a|a.alerts.log.len()==1);
+        d.wait(|a| a.alerts.log.len() == 1);
         assert_eq!(d.app.alerts.log.len(), 1);
         assert_eq!(d.app.alerts.log[0].name, "Above");
         assert!(!d.app.alerts.list[0].0.active, "only once: off after firing");
@@ -2751,9 +2760,15 @@ mod formula_tests {
         d.app.watchlists[k].items = vec![
             Item::Symbol(syms[0].clone()),
             Item::Symbol(syms[1].clone()),
-            Item::Section { section: "Hidden".into(), collapsed: true },
+            Item::Section {
+                section: "Hidden".into(),
+                collapsed: true,
+            },
             Item::Symbol(syms[2].clone()),
-            Item::Section { section: "Visible".into(), collapsed: false },
+            Item::Section {
+                section: "Visible".into(),
+                collapsed: false,
+            },
             Item::Symbol(syms[3].clone()),
         ];
         d.frame(vec![]);
@@ -2762,7 +2777,10 @@ mod formula_tests {
         assert_eq!(d.app.chart.symbol.id, syms[1].id);
         d.move_to(d.at(0.32, 0.30)); // Moving the pointer does not move keyboard focus.
         d.key(Key::ArrowDown, Modifiers::NONE);
-        assert_eq!(d.app.chart.symbol.id, syms[3].id, "skip closed sections and their headers");
+        assert_eq!(
+            d.app.chart.symbol.id, syms[3].id,
+            "skip closed sections and their headers"
+        );
         d.key(Key::ArrowDown, Modifiers::NONE);
         assert_eq!(d.app.chart.symbol.id, syms[3].id, "stop at the bottom");
         d.key(Key::ArrowUp, Modifiers::NONE);
@@ -2792,7 +2810,10 @@ mod formula_tests {
         d.click(row.center());
         d.frame(vec![Event::Text("A".into())]);
         d.frame(vec![]);
-        assert!(matches!(d.app.modal, Some(crate::dialogs::Modal::Symbol(_))), "typing still opens symbol search");
+        assert!(
+            matches!(d.app.modal, Some(crate::dialogs::Modal::Symbol(_))),
+            "typing still opens symbol search"
+        );
         d.key(Key::ArrowDown, Modifiers::NONE);
         assert_eq!(d.app.chart.symbol.id, syms[1].id, "search keeps its own arrow keys");
     }
@@ -2809,11 +2830,17 @@ mod formula_tests {
         d.frame(vec![]);
         let row = d.text_rect(syms[0].ticker()).unwrap();
         d.click(row.center());
-        for _ in 0..18 { d.key(Key::ArrowDown, Modifiers::NONE); }
+        for _ in 0..18 {
+            d.key(Key::ArrowDown, Modifiers::NONE);
+        }
         assert_eq!(d.app.chart.symbol.id, syms[18].id);
-        for _ in 0..40 { d.frame(vec![]); }
-        assert!(d.labelled_rects().iter().any(|(t, rect, clip)| t==syms[18].ticker()
-            && rect.left()>row.left()-10.0 && clip.contains(rect.center()) && rect.center().y < d.screen.y));
+        for _ in 0..40 {
+            d.frame(vec![]);
+        }
+        assert!(d.labelled_rects().iter().any(|(t, rect, clip)| t == syms[18].ticker()
+            && rect.left() > row.left() - 10.0
+            && clip.contains(rect.center())
+            && rect.center().y < d.screen.y));
     }
 
     #[test]
@@ -2847,9 +2874,16 @@ mod formula_tests {
         };
         let (button, color) = first_frame(row.center()).expect("row entry must draw the remove icon");
         assert_eq!(color, theme.text3, "no fade on row entry");
-        assert_eq!(first_frame(button).unwrap().1, theme.neg, "no color tween on the button");
+        assert_eq!(
+            first_frame(button).unwrap().1,
+            theme.neg,
+            "no color tween on the button"
+        );
         assert_eq!(first_frame(row.center()).unwrap().1, theme.text3);
-        assert!(first_frame(pos2(300.0, 300.0)).is_none(), "leave restores the logo immediately");
+        assert!(
+            first_frame(pos2(300.0, 300.0)).is_none(),
+            "leave restores the logo immediately"
+        );
     }
 
     #[test]
@@ -3019,13 +3053,20 @@ mod formula_tests {
         d.app.demo = false;
         let now = jiff::Timestamp::now().as_millisecond();
         let p = d.app.chart.last_price().unwrap() * 1.01;
-        let original=d.app.chart.last_price();
-        d.app.chart.take_quote(p,now);
-        assert_eq!(d.app.chart.last_price(),original,"an unstamped quote cannot overwrite a Binance candle");
-        let mut bar=*d.app.chart.bars.last().unwrap();
-        bar.close=p;
-        d.app.chart.apply(opentern_data::Event::Tick{chart:d.app.chart.id,bar});
-        assert_eq!(d.app.chart.last_price(),Some(p));
+        let original = d.app.chart.last_price();
+        d.app.chart.take_quote(p, now);
+        assert_eq!(
+            d.app.chart.last_price(),
+            original,
+            "an unstamped quote cannot overwrite a Binance candle"
+        );
+        let mut bar = *d.app.chart.bars.last().unwrap();
+        bar.close = p;
+        d.app.chart.apply(opentern_data::Event::Tick {
+            chart: d.app.chart.id,
+            bar,
+        });
+        assert_eq!(d.app.chart.last_price(), Some(p));
         d.frame(vec![]);
         assert_eq!(d.app.quotes[&id].0, p);
         // A quote after the bar's period is over stays out of it.

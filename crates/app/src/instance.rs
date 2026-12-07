@@ -27,8 +27,12 @@ static CTX: OnceLock<egui::Context> = OnceLock::new();
 static SHOW: AtomicBool = AtomicBool::new(false);
 static HISTORY: AtomicBool = AtomicBool::new(false);
 
-pub fn request_history() { HISTORY.store(true, Ordering::Release); }
-pub fn take_history() -> bool { HISTORY.swap(false, Ordering::AcqRel) }
+pub fn request_history() {
+    HISTORY.store(true, Ordering::Release);
+}
+pub fn take_history() -> bool {
+    HISTORY.swap(false, Ordering::AcqRel)
+}
 
 pub enum Outcome {
     /// This is the only window on the workspace.
@@ -104,7 +108,9 @@ fn listen(dir: &Path) {
             }
             let history = line.trim_end() == format!("{NAME} history {token}");
             if history || line.trim_end() == format!("{NAME} show {token}") {
-                if history { request_history(); }
+                if history {
+                    request_history();
+                }
                 SHOW.store(true, Ordering::Relaxed);
                 if let Some(ctx) = CTX.get() {
                     ctx.request_repaint();
@@ -124,7 +130,11 @@ fn ask(dir: &Path) -> std::io::Result<()> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_millis(500))?;
     s.set_read_timeout(Some(Duration::from_secs(1)))?;
-    let command = if HISTORY.load(Ordering::Acquire) { "history" } else { "show" };
+    let command = if HISTORY.load(Ordering::Acquire) {
+        "history"
+    } else {
+        "show"
+    };
     writeln!(s, "{NAME} {command} {token}")?;
     let mut reply = String::new();
     BufReader::new(&s).read_line(&mut reply)?;

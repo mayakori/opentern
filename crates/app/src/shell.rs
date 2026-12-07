@@ -1635,9 +1635,12 @@ impl App {
         // A drawing owns the secondary gesture from press through release, including
         // a right-click while the primary button is still holding a brush stroke.
         let armed = self.layout.tool != Tool::Cross || self.chart_ui.draw.measure().is_some_and(|m| !m.done);
-        if interactive && self.alert_menu.is_none() && self.scale_menu.is_none()
+        if interactive
+            && self.alert_menu.is_none()
+            && self.scale_menu.is_none()
             && !self.chart_ui.input_markers.is_placing()
-            && armed && ui.rect_contains_pointer(ui.max_rect())
+            && armed
+            && ui.rect_contains_pointer(ui.max_rect())
             && ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Secondary))
         {
             self.pick_tool(Tool::Cross);
@@ -1668,8 +1671,16 @@ impl App {
         if cancel_click {
             // Legends also register their own context widgets over the plot.
             use crate::chart::ui::Action;
-            actions.retain(|a| !matches!(a, Action::ChartMenu { .. } | Action::ScaleMenu(_)
-                | Action::StudyMenu(..) | Action::CompareMenu(..) | Action::AlertMenu(..)));
+            actions.retain(|a| {
+                !matches!(
+                    a,
+                    Action::ChartMenu { .. }
+                        | Action::ScaleMenu(_)
+                        | Action::StudyMenu(..)
+                        | Action::CompareMenu(..)
+                        | Action::AlertMenu(..)
+                )
+            });
         }
         let finished = self.chart_ui.draw.finished;
         // A drawing tool stays picked until another is (or Esc), unless
@@ -1682,9 +1693,13 @@ impl App {
             self.layout.tool = Tool::Cross;
         }
         self.chart_actions(actions);
-        let hover_enabled = interactive && self.modal.is_none() && self.alert_menu.is_none()
-            && self.scale_menu.is_none() && self.chart_menu.is_none()
-            && !drawing_tool && !self.chart_ui.draw.busy();
+        let hover_enabled = interactive
+            && self.modal.is_none()
+            && self.alert_menu.is_none()
+            && self.scale_menu.is_none()
+            && self.chart_menu.is_none()
+            && !drawing_tool
+            && !self.chart_ui.draw.busy();
         if let Some((id, firing)) = self.chart_ui.left_triggered_line(ui, &self.chart, hover_enabled) {
             self.acknowledge_alert_line(id, firing);
             ui.ctx().request_repaint();

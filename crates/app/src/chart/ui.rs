@@ -138,24 +138,25 @@ impl Default for ChartUi {
 
 impl ChartUi {
     /// Called after layout so hit testing uses the final (possibly displaced) price tags.
-    pub(crate) fn left_triggered_line(
-        &mut self, ui: &Ui, chart: &Chart, enabled: bool,
-    ) -> Option<(i64, u32)> {
-        if !enabled || self.alert_price_scale.is_none() || !chart.style.triggered_alert_lines
+    pub(crate) fn left_triggered_line(&mut self, ui: &Ui, chart: &Chart, enabled: bool) -> Option<(i64, u32)> {
+        if !enabled
+            || self.alert_price_scale.is_none()
+            || !chart.style.triggered_alert_lines
             || ui.input(|i| !i.focused || i.pointer.any_down() || i.pointer.any_released())
         {
             self.hovered_firing = None;
             return None;
         }
         // Repaints, zoom, incoming quotes and dialog closure are not pointer visits.
-        let motion = ui.input(|i| i.events.iter().rev().find_map(|e| match e {
-            egui::Event::PointerMoved(p) => Some(Some(*p)),
-            egui::Event::PointerGone => Some(None),
-            _ => None,
-        }))?;
+        let motion = ui.input(|i| {
+            i.events.iter().rev().find_map(|e| match e {
+                egui::Event::PointerMoved(p) => Some(Some(*p)),
+                egui::Event::PointerGone => Some(None),
+                _ => None,
+            })
+        })?;
         #[cfg(windows)]
-        if motion.is_none() && self.hovered_firing.is_some()
-            && crate::multi::windows_alert_pointer(ui.ctx()).is_some()
+        if motion.is_none() && self.hovered_firing.is_some() && crate::multi::windows_alert_pointer(ui.ctx()).is_some()
         {
             // Windows can hide egui's pointer on a keystroke with the mouse still in the window.
             return None;
@@ -167,7 +168,10 @@ impl ChartUi {
         let previous = std::mem::replace(&mut self.hovered_firing, next);
         previous.filter(|&(id, generation)| {
             Some((id, generation)) != next
-                && chart.alerts.iter().any(|line| line.id == id && line.hover_generation == Some(generation))
+                && chart
+                    .alerts
+                    .iter()
+                    .any(|line| line.id == id && line.hover_generation == Some(generation))
         })
     }
 
@@ -175,9 +179,14 @@ impl ChartUi {
         if let Some((id, _)) = self.alert_tags.iter().rev().find(|(_, r)| r.contains(point)) {
             return chart.alerts.iter().find(|a| a.id == *id);
         }
-        if !self.main_rect.contains(point) { return None; }
+        if !self.main_rect.contains(point) {
+            return None;
+        }
         let scale = self.alert_price_scale?;
-        chart.alerts.iter().rev()
+        chart
+            .alerts
+            .iter()
+            .rev()
             .filter(|a| a.triggered || chart.style.alert_lines)
             .filter_map(|a| {
                 let y = scale.y(a.price);
@@ -906,9 +915,21 @@ pub fn show(
                 continue;
             }
             let band = Rect::from_x_y_ranges(g.rect.x_range(), yy - 4.0..=yy + 4.0);
-            let r = ui.interact(band, Id::new(("alert-line", chart.id, a.id)), if a.movable { Sense::click_and_drag() } else { Sense::click() });
+            let r = ui.interact(
+                band,
+                Id::new(("alert-line", chart.id, a.id)),
+                if a.movable {
+                    Sense::click_and_drag()
+                } else {
+                    Sense::click()
+                },
+            );
             if r.hovered() || r.dragged() {
-                ui.ctx().set_cursor_icon(if a.movable { egui::CursorIcon::ResizeVertical } else { egui::CursorIcon::PointingHand });
+                ui.ctx().set_cursor_icon(if a.movable {
+                    egui::CursorIcon::ResizeVertical
+                } else {
+                    egui::CursorIcon::PointingHand
+                });
                 alert_used = true;
             }
             if r.dragged()
@@ -1110,9 +1131,21 @@ pub fn show(
         };
         for (id, r) in cui.alert_tags.clone() {
             let movable = chart.alerts.iter().any(|a| a.id == id && a.movable);
-            let resp = ui.interact(r, Id::new(("alert-tag", chart.id, id)), if movable { Sense::click_and_drag() } else { Sense::click() });
+            let resp = ui.interact(
+                r,
+                Id::new(("alert-tag", chart.id, id)),
+                if movable {
+                    Sense::click_and_drag()
+                } else {
+                    Sense::click()
+                },
+            );
             if resp.hovered() || resp.dragged() {
-                ui.ctx().set_cursor_icon(if movable { egui::CursorIcon::ResizeVertical } else { egui::CursorIcon::PointingHand });
+                ui.ctx().set_cursor_icon(if movable {
+                    egui::CursorIcon::ResizeVertical
+                } else {
+                    egui::CursorIcon::PointingHand
+                });
             }
             if resp.clicked() {
                 actions.push(Action::EditAlert(id));
@@ -1580,7 +1613,11 @@ pub fn show(
             // under the other labels' lines when Alert lines are on (or
             // while its tag is dragged, to show where it's going).
             for a in &chart.alerts {
-                let a_col = c32(if a.triggered { chart.style.triggered_alert_color } else { chart.style.alert_color });
+                let a_col = c32(if a.triggered {
+                    chart.style.triggered_alert_color
+                } else {
+                    chart.style.alert_color
+                });
                 let dragged = cui.alert_drag.is_some_and(|(id, _)| id == a.id);
                 let price = match cui.alert_drag {
                     Some((id, v)) if id == a.id => v,
@@ -4443,10 +4480,12 @@ fn daily_rate_tags(
         let source = "U.S. Department of the Treasury · Daily Treasury Par Yield Curve Rates";
         let tip = opentern_data::treasury::latest_observation()
             .and_then(|time| jiff::Timestamp::from_millisecond(time).ok())
-            .map_or_else(|| source.to_owned(), |t| {
-                format!("{source}\n{}", t.to_zoned(jiff::tz::TimeZone::UTC).date())
-            });
-        ui.interact(r, ui.id().with("daily-rate"), Sense::hover()).on_hover_text(tip);
+            .map_or_else(
+                || source.to_owned(),
+                |t| format!("{source}\n{}", t.to_zoned(jiff::tz::TimeZone::UTC).date()),
+            );
+        ui.interact(r, ui.id().with("daily-rate"), Sense::hover())
+            .on_hover_text(tip);
         return r.right() + 8.0;
     }
     let tip = format!(

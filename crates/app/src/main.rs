@@ -18,11 +18,8 @@ macro_rules! shortcut {
 }
 
 use crate::i18n::tr;
-mod alerts;
-mod price_replay;
 mod alert_text;
-#[cfg(windows)]
-mod toast_prices;
+mod alerts;
 mod analysis;
 mod app;
 mod chart;
@@ -43,8 +40,6 @@ mod i18n;
 mod icons;
 mod indices;
 mod instance;
-#[cfg(windows)]
-mod windows_toast;
 mod keys;
 mod lab;
 mod layouts;
@@ -59,6 +54,7 @@ mod overview;
 mod paper;
 mod pine_host;
 mod popups;
+mod price_replay;
 mod proxywatch;
 mod pywatch;
 mod screener;
@@ -73,6 +69,8 @@ mod strategy;
 mod sysfonts;
 mod theme;
 mod timezones;
+#[cfg(windows)]
+mod toast_prices;
 mod transfer;
 mod updater;
 mod watcher;
@@ -80,6 +78,8 @@ mod watchlists;
 mod whatsnew;
 mod widgets;
 mod windows;
+#[cfg(windows)]
+mod windows_toast;
 mod workspaces;
 
 use opentern_core::Store;
@@ -123,7 +123,7 @@ fn main() -> eframe::Result<()> {
     let mut data_dir: Option<PathBuf> = None;
     let mut demo = std::env::var_os("OPENTERN_DEMO").is_some();
     let mut daemon = false;
-    let mut replay_file:Option<PathBuf>=None;
+    let mut replay_file: Option<PathBuf> = None;
     while let Some(a) = args.next() {
         match a.as_str() {
             "-h" | "--help" => {
@@ -142,8 +142,11 @@ fn main() -> eframe::Result<()> {
             "--demo" => demo = true,
             "--daemon" => daemon = true,
             "--replay-alert-ticks" => {
-                let Some(path)=args.next() else {eprintln!("Missing replay fixture");std::process::exit(2)};
-                replay_file=Some(PathBuf::from(path));
+                let Some(path) = args.next() else {
+                    eprintln!("Missing replay fixture");
+                    std::process::exit(2)
+                };
+                replay_file = Some(PathBuf::from(path));
             }
             "--alert-history" => instance::request_history(),
             other => {
@@ -153,9 +156,15 @@ fn main() -> eframe::Result<()> {
         }
     }
 
-    if let Some(input)=replay_file {
-        let Some(output)=data_dir.as_deref() else {eprintln!("Supply a new --data-dir for this offline replay");std::process::exit(2)};
-        if let Err(e)=price_replay::run(&input,output){eprintln!("Replay failed: {e}");std::process::exit(1);}
+    if let Some(input) = replay_file {
+        let Some(output) = data_dir.as_deref() else {
+            eprintln!("Supply a new --data-dir for this offline replay");
+            std::process::exit(2)
+        };
+        if let Err(e) = price_replay::run(&input, output) {
+            eprintln!("Replay failed: {e}");
+            std::process::exit(1);
+        }
         return Ok(());
     }
     // A custom workspace keeps its window and UI state with it, so a test

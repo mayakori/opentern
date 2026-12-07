@@ -2,8 +2,8 @@
 //! fired, a snapshot saved, an update available, a long run finished), in
 //! the Notifications widget; each pops up as a card for a few seconds.
 
-use crate::app::App;
 use crate::alert_text::{PriceInk, text_job};
+use crate::app::App;
 use crate::i18n::{tr, trm};
 use crate::icons::ph;
 use crate::theme::{self, Theme};
@@ -11,7 +11,10 @@ use egui::{CornerRadius, Sense, Ui, pos2, vec2};
 use std::time::Instant;
 
 #[derive(Clone, Debug)]
-enum NoteTarget { Path(std::path::PathBuf), AlertHistory }
+enum NoteTarget {
+    Path(std::path::PathBuf),
+    AlertHistory,
+}
 
 #[derive(Clone, Debug)]
 pub struct Note {
@@ -77,8 +80,13 @@ impl App {
 
     pub(crate) fn notify_firing(&mut self, title: &str, body: &str, price_ink: Option<PriceInk>) {
         self.push_note(Note {
-            time: jiff::Timestamp::now().as_millisecond(), icon: ph::ALARM, title: title.into(),
-            body: body.into(), price_ink, target: Some(NoteTarget::AlertHistory), alert: None,
+            time: jiff::Timestamp::now().as_millisecond(),
+            icon: ph::ALARM,
+            title: title.into(),
+            body: body.into(),
+            price_ink,
+            target: Some(NoteTarget::AlertHistory),
+            alert: None,
         });
     }
 
@@ -300,8 +308,14 @@ fn card(ui: &mut Ui, t: &Theme, n: &Note, _newest: bool) -> Option<bool> {
                     .wrap(),
                 );
                 if !n.body.is_empty() {
-                    let body = if n.price_ink.is_some() { std::borrow::Cow::Borrowed(n.body.as_str()) } else { trm(&n.body) };
-                    ui.add(egui::Label::new(text_job(&body, n.price_ink.as_ref(), theme::regular(12.5), t.text2)).wrap());
+                    let body = if n.price_ink.is_some() {
+                        std::borrow::Cow::Borrowed(n.body.as_str())
+                    } else {
+                        trm(&n.body)
+                    };
+                    ui.add(
+                        egui::Label::new(text_job(&body, n.price_ink.as_ref(), theme::regular(12.5), t.text2)).wrap(),
+                    );
                 }
             });
         });

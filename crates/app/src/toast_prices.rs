@@ -52,8 +52,7 @@ fn draw_text(
     canvas: &mut Pixmap,
     font: &FontRef<'_>,
     text: &str,
-    x: f32,
-    y: f32,
+    (x, y): (f32, f32),
     pixels: f32,
     width: f32,
     color: Color,
@@ -113,8 +112,8 @@ impl PriceBadge {
         let width = 600.0 / values.len() as f32;
         for (index, (label, value)) in values.into_iter().enumerate() {
             let x = 14.0 + width * index as f32;
-            draw_text(&mut canvas, &font, label, x, 28.0, 20.0, width - 28.0, caption)?;
-            draw_text(&mut canvas, &font, &num(value), x, 70.0, 36.0, width - 28.0, ink)?;
+            draw_text(&mut canvas, &font, label, (x, 28.0), 20.0, width - 28.0, caption)?;
+            draw_text(&mut canvas, &font, &num(value), (x, 70.0), 36.0, width - 28.0, ink)?;
         }
         fs::create_dir_all(dir).ok()?;
         prune_old(dir);

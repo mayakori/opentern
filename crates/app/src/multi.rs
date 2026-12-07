@@ -27,9 +27,10 @@ pub(crate) fn windows_alert_pointer(ctx: &egui::Context) -> Option<egui::Pos2> {
     use windows_sys::Win32::{
         Foundation::POINT,
         Graphics::Gdi::ScreenToClient,
-        UI::{Input::KeyboardAndMouse::GetActiveWindow, WindowsAndMessaging::{
-            GetCursorPos, GetForegroundWindow, IsChild, WindowFromPoint,
-        }},
+        UI::{
+            Input::KeyboardAndMouse::GetActiveWindow,
+            WindowsAndMessaging::{GetCursorPos, GetForegroundWindow, IsChild, WindowFromPoint},
+        },
     };
     let mut point = POINT::default();
     // SAFETY: point is valid for both calls; the window handles belong to the OS.
@@ -771,7 +772,10 @@ impl App {
                 cross = hover;
             }
         }
-        if self.cursor_alert_requested && !on_top && let (Some(i), Some(pos)) = (over, pointer) {
+        if self.cursor_alert_requested
+            && !on_top
+            && let (Some(i), Some(pos)) = (over, pointer)
+        {
             self.alert_at_hovered_price(i, pos);
         }
         let (cross, symbol) = cross.unzip();
@@ -892,17 +896,24 @@ impl App {
     pub(crate) fn alert_pointer(&self, ctx: &egui::Context) -> Option<egui::Pos2> {
         let pos = ctx.pointer_hover_pos();
         #[cfg(windows)]
-        let pos = pos.or_else(|| self.cursor_alert_requested.then(|| windows_alert_pointer(ctx)).flatten());
+        let pos = pos.or_else(|| {
+            self.cursor_alert_requested
+                .then(|| windows_alert_pointer(ctx))
+                .flatten()
+        });
         pos
     }
 
     pub(crate) fn alert_at_hovered_price(&mut self, slot: usize, pos: egui::Pos2) {
-        let price = self.with_slot(slot, |app| {
-            app.chart_ui.alert_price_scale
-                .filter(|_| app.chart_ui.main_rect.contains(pos))
-                .map(|scale| app.chart.price_at_tick(scale.value(pos.y)))
-                .filter(|price| price.is_finite())
-        }).flatten();
+        let price = self
+            .with_slot(slot, |app| {
+                app.chart_ui
+                    .alert_price_scale
+                    .filter(|_| app.chart_ui.main_rect.contains(pos))
+                    .map(|scale| app.chart.price_at_tick(scale.value(pos.y)))
+                    .filter(|price| price.is_finite())
+            })
+            .flatten();
         if let Some(price) = price {
             self.activate(slot);
             self.cursor_alert_requested = false;

@@ -1560,7 +1560,7 @@ mod flag_tests {
             .find(|r| (r.center().y - row.center().y).abs() < 2.0 && r.right() < row.left())
             .expect("remove in the logo slot");
         d.click(x.center());
-        assert_eq!(d.app.flagged(Flag::Red), [second.clone()]);
+        assert_eq!(d.app.flagged(Flag::Red).as_slice(), std::slice::from_ref(second));
         assert_eq!(d.app.watchlist(), saved, "removing a flag preserves the original list");
     }
 

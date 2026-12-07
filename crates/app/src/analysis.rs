@@ -1966,11 +1966,11 @@ fn correlation(ui: &mut Ui, t: &Theme, set: &Set, p: Period, rect: Rect) -> Opti
         }
     }
     // Column names under the grid: the first few letters, as much as fits.
-    for j in 0..n {
+    for (j, &item) in picked.iter().take(n).enumerate() {
         if !names {
             break;
         }
-        let it = &set.items[picked[j]];
+        let it = &set.items[item];
         let lit = hot.is_some_and(|(a, b)| a == j || b == j);
         let f = theme::regular(10.5);
         let s = crate::format::elide_to(&pr, &it.name, &f, cs - 2.0);
