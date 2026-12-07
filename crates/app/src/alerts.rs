@@ -45,7 +45,7 @@ fn revert_edit(current: &Alert, from: &Alert, to: &Alert) -> Alert {
             }
         )+ };
     }
-    restore_fields!(name, symbol, tf, condition, freq, pause_after_fire, expires, message, notify,
+    restore_fields!(name, symbol, tf, condition, freq, pause_after_fire, keep_triggered_line, expires, message, notify,
                     sound, webhook, telegram, email, sym, study_spec);
     if current.fired == from.fired && current.last_fired == from.last_fired {
         restore_fields!(active, triggered_level);
@@ -346,7 +346,17 @@ impl Alerts {
     fn remember(&mut self, id: i64, alert: Option<Alert>) {
         // Loaded in ascending id order; putting a deleted alert back keeps its place.
         match (self.list.binary_search_by_key(&id, |(a, _)| a.id), alert) {
-            (Ok(i), Some(a)) => self.list[i] = (a, Watch::default()),
+            (Ok(i), Some(a)) => {
+                let (old, watch) = &mut self.list[i];
+                if old.keep_triggered_line != a.keep_triggered_line || old.triggered_level != a.triggered_level {
+                    old.keep_triggered_line = a.keep_triggered_line;
+                    old.triggered_level = a.triggered_level;
+                    // A display-only change must not restart a live alert's feed or throttling.
+                    if *old == a { return; }
+                }
+                *old = a;
+                *watch = Watch::default();
+            }
             (Err(i), Some(a)) => self.list.insert(i, (a, Watch::default())),
             (Ok(i), None) => { self.list.remove(i); }
             (Err(_), None) => {}
@@ -699,7 +709,7 @@ impl App {
         });
         let mut h = std::collections::hash_map::DefaultHasher::new();
         for (a, value, triggered) in price_alerts() {
-            (a.id, value.to_bits(), triggered, a.active, &a.name, &a.message, &a.condition.summary()).hash(&mut h);
+            (a.id, value.to_bits(), triggered, a.active, a.keep_triggered_line, a.fired, &a.name, &a.message, &a.condition.summary()).hash(&mut h);
         }
         let sig = h.finish();
         if sig == self.chart.alerts_sig { return; }
@@ -707,6 +717,7 @@ impl App {
             id: a.id,
             price,
             triggered,
+            hover_generation: (triggered && !a.keep_triggered_line).then_some(a.fired),
             movable: a.active && matches!(a.condition, Condition::Price { .. }),
             label: if triggered {
                 format!("{} · {}", tr("Triggered"), title(a).map_or_else(|| condition(&a.condition), str::to_string))
@@ -716,6 +727,18 @@ impl App {
         }).collect();
         self.chart.alerts = lines;
         self.chart.alerts_sig = sig;
+    }
+
+    /// Acknowledge just the firing that was actually seen. Do not add a mouse
+    /// gesture to the undo stack or discard its redo branch.
+    pub(crate) fn acknowledge_alert_line(&mut self, id: i64, generation: u32) {
+        let Some((alert, _)) = self.alerts.list.iter().find(|(a, _)| a.id == id) else { return };
+        if alert.keep_triggered_line || alert.fired != generation || alert.triggered_level.is_none() {
+            return;
+        }
+        let mut updated = alert.clone();
+        updated.triggered_level = None;
+        self.alerts.save(&mut self.store, updated);
     }
 
     pub(crate) fn move_alert(&mut self, id: i64, price: f64) {

@@ -1647,6 +1647,7 @@ impl App {
             style: &styles,
             logos: Some(&self.logos),
         };
+        let drawing_tool = tools.tool.is_drawing();
         let actions = crate::chart::ui::show(ui, &mut self.chart, &mut self.chart_ui, t, interactive, &tools);
         let finished = self.chart_ui.draw.finished;
         // A drawing tool stays picked until another is (or Esc), unless
@@ -1659,6 +1660,13 @@ impl App {
             self.layout.tool = Tool::Cross;
         }
         self.chart_actions(actions);
+        let hover_enabled = interactive && self.modal.is_none() && self.alert_menu.is_none()
+            && self.scale_menu.is_none() && self.chart_menu.is_none()
+            && !drawing_tool && !self.chart_ui.draw.busy();
+        if let Some((id, firing)) = self.chart_ui.left_triggered_line(ui, &self.chart, hover_enabled) {
+            self.acknowledge_alert_line(id, firing);
+            ui.ctx().request_repaint();
+        }
     }
 }
 

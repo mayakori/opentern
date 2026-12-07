@@ -372,6 +372,9 @@ impl AlertForm {
             } else {
                 crate::widgets::checkbox(ui, &mut self.alert.pause_after_fire, tr("Pause after trigger"));
             }
+            if self.alert.id == 0 && matches!(src, Condition::Price { .. } | Condition::Line { .. }) {
+                crate::widgets::checkbox(ui, &mut self.alert.keep_triggered_line, tr("Keep triggered line"));
+            }
             crate::widgets::form_rule(ui, t);
             stacked(ui, t, tr("Message"), full, |ui| {
                 ui.add(

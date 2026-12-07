@@ -1741,6 +1741,7 @@ impl App {
         let t = self.t();
         let mut style = self.chart.style.clone();
         let (mut close, mut edit, mut delete) = (false, false, false);
+        let mut keep = alert.keep_triggered_line;
         let area = egui::Area::new(egui::Id::new("alert-line-menu"))
             .order(egui::Order::Foreground)
             .fixed_pos(pos)
@@ -1758,6 +1759,7 @@ impl App {
                         delete = true;
                     }
                     w::menu_rule(ui, &t);
+                    w::checkbox(ui, &mut keep, tr("Keep triggered line"));
                     ui.add_space(4.0);
                     // The look, in a row as on the drawing bar (no lists here:
                     // the colour picker is this menu's one popup).
@@ -1798,6 +1800,12 @@ impl App {
             });
         if style != self.chart.style {
             self.chart.style = style;
+        }
+        if keep != alert.keep_triggered_line {
+            let mut updated = alert.clone();
+            updated.keep_triggered_line = keep;
+            self.save_alert(updated);
+            close = true;
         }
         if edit {
             self.open_alert_dialog(Some(alert));

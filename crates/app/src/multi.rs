@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 /// A Windows key event can hide egui's hover position while the mouse is still
 /// over the chart. Read the foreground window's client coordinates for that key.
 #[cfg(windows)]
-fn windows_alert_pointer(ctx: &egui::Context) -> Option<egui::Pos2> {
+pub(crate) fn windows_alert_pointer(ctx: &egui::Context) -> Option<egui::Pos2> {
     use windows_sys::Win32::{
         Foundation::POINT,
         Graphics::Gdi::ScreenToClient,

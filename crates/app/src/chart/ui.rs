@@ -105,6 +105,8 @@ pub struct ChartUi {
     pub alert_drag: Option<(i64, f64)>,
     /// The alerts' price tags as last painted, to right-click or drag.
     pub alert_tags: Vec<(i64, Rect)>,
+    /// The temporary firing actually visited with the mouse in this chart.
+    hovered_firing: Option<(i64, u32)>,
 }
 
 impl Default for ChartUi {
@@ -126,7 +128,61 @@ impl Default for ChartUi {
             pinned_price: None,
             alert_drag: None,
             alert_tags: Vec::new(),
+            hovered_firing: None,
         }
+    }
+}
+
+impl ChartUi {
+    /// Called after layout so hit testing uses the final (possibly displaced) price tags.
+    pub(crate) fn left_triggered_line(
+        &mut self, ui: &Ui, chart: &Chart, enabled: bool,
+    ) -> Option<(i64, u32)> {
+        if !enabled || self.alert_price_scale.is_none() || !chart.style.triggered_alert_lines
+            || ui.input(|i| !i.focused || i.pointer.any_down() || i.pointer.any_released())
+        {
+            self.hovered_firing = None;
+            return None;
+        }
+        // Repaints, zoom, incoming quotes and dialog closure are not pointer visits.
+        let motion = ui.input(|i| i.events.iter().rev().find_map(|e| match e {
+            egui::Event::PointerMoved(p) => Some(Some(*p)),
+            egui::Event::PointerGone => Some(None),
+            _ => None,
+        }))?;
+        #[cfg(windows)]
+        if motion.is_none() && self.hovered_firing.is_some()
+            && crate::multi::windows_alert_pointer(ui.ctx()).is_some()
+        {
+            // Windows can hide egui's pointer on a keystroke with the mouse still in the window.
+            return None;
+        }
+        let next = motion
+            .filter(|&p| ui.ctx().layer_id_at(p) == Some(ui.layer_id()))
+            .and_then(|p| self.alert_at_point(chart, p))
+            .and_then(|a| a.hover_generation.map(|g| (a.id, g)));
+        let previous = std::mem::replace(&mut self.hovered_firing, next);
+        previous.filter(|&(id, generation)| {
+            Some((id, generation)) != next
+                && chart.alerts.iter().any(|line| line.id == id && line.hover_generation == Some(generation))
+        })
+    }
+
+    fn alert_at_point<'a>(&self, chart: &'a Chart, point: Pos2) -> Option<&'a super::AlertLine> {
+        if let Some((id, _)) = self.alert_tags.iter().rev().find(|(_, r)| r.contains(point)) {
+            return chart.alerts.iter().find(|a| a.id == *id);
+        }
+        if !self.main_rect.contains(point) { return None; }
+        let scale = self.alert_price_scale?;
+        chart.alerts.iter().rev()
+            .filter(|a| a.triggered || chart.style.alert_lines)
+            .filter_map(|a| {
+                let y = scale.y(a.price);
+                let distance = (point.y - y).abs();
+                (self.main_rect.y_range().contains(y) && distance <= 5.0).then_some((distance, a))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, a)| a)
     }
 }
 
