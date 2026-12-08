@@ -8,46 +8,14 @@ Waiting on outside pull requests for issues #5 (`calc_on_order_fills`) and #6
 (Strategy Report Overview chart); the maintainer reviews them first. These two
 follow on from #5:
 
-- **Bar magnifier (`use_bar_magnifier`)**: fill stops, limits and exits along
-  the real price path from a lower timeframe's bars inside each bar (as
-  TradingView picks it: 1h → 1m, 1D → 5m and so on), instead of the guessed
-  open → nearer extreme → other → close. The biggest accuracy gain for
-  backtests, and it makes `calc_on_order_fills` trustworthy (its extra runs
-  happen at real points rather than guessed ones). Needs lower-timeframe
-  history for the whole range (the feeds `request.security_lower_tf` uses),
-  so it's slower and limited by how far back intraday data goes.
+- The bar magnifier is built (Dec 2026, `docs/notes/strategies.md`).
 - **Every-tick recalculation (`calc_on_every_tick`)**: on the live bar, rerun
   the strategy on each price update rather than once at the close, so it can
   act before the bar closes (as on TradingView live; history still runs at
   closes). The engine already recomputes the forming bar on a clone
   (`Instance::update`); the broker would need the same commit/rollback per
   tick that #5 needs per fill (ordinary variables roll back, `varip` keeps).
-- Today both settings are only noted in the script's log ("Opentern doesn't
-  simulate …").
-
-## Send to a nearby device, AirDrop style (Nov 2026)
-Instead of typing a six-digit code, Send shows a radar (rings pulsing out
-from the centre, a dot with a name per device) of the Opentern apps nearby
-that are on Import → From another device. Click one to send.
-
-- **Discovery flips:** the receiver answers probes with its device name only
-  while its import screen is open; the sender searches continuously and
-  drops devices that go quiet. Reuses `core/src/handoff.rs` (broadcast,
-  `PORT`, firewall help, encrypted transfer). Keep the typed-address fallback:
-  broadcast fails on guest Wi-Fi, client isolation and some mesh routers.
-- **Security: a click alone isn't enough.** With no code, nothing proves who
-  is on the other end. A LAN device could announce itself as "MacBook" and get
-  the workspace (watchlists, scripts, alerts with webhook URLs and the Telegram
-  chat id, paper accounts; never keychain secrets), or sit in the middle.
-  Planned fix, as Bluetooth pairing and AirDrop do it:
-  - The receiver gets "<device> wants to send settings" with Accept / Decline.
-  - Both screens show the same short code derived from the key exchange, to glance
-    at and compare, not type (a mismatch means someone is in the middle).
-  - Optional second step: remember a device after one confirmed send (keep
-    each other's keys), so later sends are one click + Accept.
-- Effort: about a day or two. The device-to-device transfer itself is still
-  unverified across two real machines (Windows Firewall, macOS local network
-  prompt); discovery leans on that even more.
+- Today it's only noted in the script's log ("Opentern doesn't simulate …").
 
 ## News sentiment from a provider the user adds (Dec 2026)
 A sentiment summary for a stock in the News panel (attention, positive/negative tone,

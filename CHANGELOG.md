@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.3.18 (2026-12-07)
+
+Alert sounds of their own, sending to a nearby device without a code, filters in symbol search, a bar magnifier for strategies, and four more places where strategies and scripts match TradingView.
+
+### New
+- **Alert sounds of their own.** Opentern now plays alert sounds itself, so Sound works even with Notification off. Pick from six tones (Chime, Marimba and Harp are calm; Ping, Beep and Alarm are plain), how many times it plays (**Until I stop it** by default) and the volume, in the new **Settings → Notifications**, and give any alert its own tone in its dialog. While an alert rings, its notification in the app stays up: close it to stop the sound, or press mute to keep it on screen in silence. With Opentern closed, clearing the system notification (or pressing its Stop button) stops the sound. On macOS, clicking an alert's notification now opens Opentern rather than Finder. Thanks to the reporter of issue #44.
+- **Failed deliveries show on the alert.** When a webhook, Telegram message, email or notification doesn't go through, the alert's row says why ("Webhook: HTTP 502", "Telegram: chat not found") until it works again. Thanks to the reporter of issue #44.
+- **Send to a nearby device without a code.** Settings → Export and import → **Send to another device** now shows a radar of the Opentern apps near you. Click one and it's sent. The first time, open Import → **Receive** on the other device: both screens show the same four-digit code, you press **Trust** on one and **Pair** on the other, and from then on that device can send straight to this one whenever Opentern is open, with a popup showing what's in it to accept or decline. A stranger on your network sees nothing and can't reach Opentern at all, and **Findable by trusted devices** (with your trusted devices, under Import) turns it off. The six-digit code is still there: **Use an OTP instead**.
+
+- **Bar magnifier for strategies.** With `use_bar_magnifier = true` (or **Bar magnifier** in a strategy's Properties), stops, limits and exits on past bars fill along the smaller bars inside each one, as TradingView's bar magnifier does: an hourly chart looks inside at 10-minute bars, a daily chart at hourly ones. When a bar's high and low both trigger something, the one that really came first wins. The smaller bars download on first use; bars without them keep the usual estimate.
+- **Fill on real prices** in a strategy's Properties: on a Heikin Ashi chart, orders fill at the real prices (`fill_orders_on_standard_ohlc`).
+- **Filters in symbol search.** Beside the tabs, pick one or more exchanges (Binance, Bybit, OKX, NASDAQ, NSE…) and, for coins, Spot or Perpetual, as on TradingView. What you pick shows as tags under the tabs, each with a × to take it off. Search remembers them for next time. With exchanges picked and nothing typed, it lists their symbols. Thanks to the reporter of issue #48.
+- **A position's entry on the price scale while you move it.** Dragging a Long or Short position by its body shows a dashed line across the chart at its entry and the entry price on the scale, to line it up with a level; both go when you let go. Thanks to the author of pull request #45.
+
+### Changed
+- **Settings → Notifications** holds everything about alerts: the sound, what happens while Opentern is closed (moved from General) and the Telegram and email setup (moved out of the alert dialog, which keeps the on/off buttons).
+- Notifications pop up in the top right corner of the window.
+- **Importing says what it's doing.** After **Import and restart** (or **Replace and restart**), a spinner shows "Saving a backup", then "Restarting", and the buttons stay off until the app restarts, so a second press can't start it again.
+- Watchlist flags have a new notched shape (in menus too), and a row's flag is bigger, inside the row's highlight.
+- On Linux, Opentern's icon is sharp in docks that pick the largest icon size (they showed a tiny one, blown up).
+
+### Fixed
+- **Strategies and scripts match TradingView in four more places** (from issue #51):
+  - Orders in one "one cancels the other" group that fill together, at a bar's open or close, no longer all fill: the first cancels or reduces the rest.
+  - `fill_orders_on_standard_ohlc = true` works: on a Heikin Ashi chart a strategy then fills at the real prices, while its signals still come from the Heikin Ashi bars.
+  - JavaScript and Luau scripts reading another indicator's value get nothing (undefined / nil) on a bar where it has none, not the previous bar's value.
+  - Indicators on the price chart are drawn behind the candles, as on TradingView, unless a script sets `behind_chart = false`. A script's horizontal lines are drawn over its plots, and `explicit_plot_zorder = true` draws plots, fills and lines in the order the script lists them.
+- **Binance's perpetuals on shares and commodities show up in search** (NVDAUSDT.P, TSLAUSDT.P, XAUUSDT.P and about 250 more). These perpetuals, on Binance, Bybit and OKX alike, now show the company's logo (or gold's, oil's, a currency pair's flags) instead of a letter. Thanks to the reporter of issue #48.
+- **Alerts no longer fire on a late or old price.** A watchlist price that arrived after the chart had a newer one moved the chart back and could fire (and switch off) a price alert. A symbol on a chart now has one price everywhere, the chart's. Alerts also no longer fire on a chart's replay, or on the saved prices a chart or alert shows for a moment before the fresh ones come, and price alerts on a Heikin Ashi or Renko chart watch the traded price. Paper orders don't fill on replayed or saved prices either. Thanks to the reporter of issue #46.
+- **Pine's `ta.*` functions called in a loop** give the right values, as on TradingView: every pass of the loop works from the same bar, whether the length changes (`for length = 3 to 5`) or not (`ta.sma(close, 4)` in a loop, or in a function called there). Each pass used to count as a new bar, so the results were off and showed too early. Thanks to the author of pull request #47.
+- **Alerts while Opentern is closed:** the background helper kept checking only until the last active alert fired, then quit at once, cutting its sound short. It now waits until the sound is stopped, and an alert that rings until stopped always shows a notification to stop it with.
+- **Date range sync reaches a chart that loads later.** With Date range on, a chart whose bars came in after the sync had already run kept its own zoom until you scrolled the leading chart.
+- **Demo mode's prices agree across intervals.** Each interval of a demo symbol was its own made-up series, so a 1h chart and the watchlist could disagree by a lot, and a paper order could fill on the watchlist's price. They all end at the same price now.
+
 ## 0.3.17 (2026-12-06)
 
 Alerts on percentage moves and on whole watchlists, charts in their own windows, a Pine debugger, completions in the Script Editor, watchlist flags, drawings shown only on the intervals you pick, and a smoother, lighter app.

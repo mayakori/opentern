@@ -13,13 +13,15 @@ use crate::app::App;
 use crate::multi::{ChartWindow, Slot};
 use egui::{Rect, ViewportBuilder, ViewportId};
 
-/// The app's icon, for the windows' title bars and task bar.
-fn window_icon() -> std::sync::Arc<egui::IconData> {
+/// The app's icon, for the windows' title bars and task bar (made by
+/// scripts/make-icons.py). The development copy's is blue
+/// (`theme::dev_blue`).
+pub(crate) fn window_icon() -> std::sync::Arc<egui::IconData> {
     static ICON: std::sync::OnceLock<std::sync::Arc<egui::IconData>> = std::sync::OnceLock::new();
     ICON.get_or_init(|| {
-        std::sync::Arc::new(
-            eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon-512.png")).unwrap_or_default(),
-        )
+        let mut icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon-512.png")).unwrap_or_default();
+        crate::theme::dev_blue(&mut icon.rgba);
+        std::sync::Arc::new(icon)
     })
     .clone()
 }

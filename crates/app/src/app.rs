@@ -19,6 +19,8 @@ use std::time::{Duration, Instant};
 
 /// Settings key for the symbols picked in symbol search.
 const RECENTS_KEY: &str = "recent_symbols";
+/// Symbol search's filter (kind, exchange, type), kept between runs.
+const SEARCH_FILTER_KEY: &str = "search_filter";
 /// How many recent symbols are kept.
 const RECENTS_MAX: usize = 40;
 
@@ -158,6 +160,8 @@ pub struct App {
     /// `position`, `position:sizing` or `rect`: one selected drawing of that
     /// kind (with the sizing panel open).
     still_tool: Option<(Tool, bool)>,
+    /// For screenshots: the still's drawing as if being dragged.
+    still_drag: bool,
     /// `OPENTERN_STILL=price-menu`: the "+" menu by the price scale.
     still_price_menu: bool,
     /// `OPENTERN_STILL=replay:play`: start a replay once bars are in.
@@ -179,6 +183,8 @@ pub struct App {
     /// notice); `None` once it has shown on this computer, or in headless,
     /// still and test runs.
     pub(crate) python_notice: Option<crate::pywatch::PyWatch>,
+    /// Nearby devices: the receiving side and its popup (`nearby.rs`).
+    pub(crate) nearby: crate::nearby::Nearby,
     /// Which proxy isn't answering, as last shown (`proxywatch`).
     pub(crate) proxy_down: Option<crate::proxywatch::Down>,
     /// Per-tool default drawing styles ("Save as default" on the drawing bar).
@@ -386,6 +392,7 @@ impl App {
             still_workspaces: None,
             still_fib: None,
             still_tool: None,
+            still_drag: false,
             still_price_menu: false,
             still_replay: false,
             still_colors: None,
@@ -395,6 +402,7 @@ impl App {
             logos,
             folders,
             python_notice: None,
+            nearby: Default::default(),
             proxy_down: None,
             egui_ctx: ctx.clone(),
             draw_styles: HashMap::new(),
@@ -617,6 +625,18 @@ impl App {
                 self.lab_autorun(m);
             } else if let Some(m) = part.strip_prefix("menu:") {
                 self.still_menu = Some(m.to_string());
+            } else if let Some(f) = part.strip_prefix("search-filter:") {
+                // Symbol search's kept filter: `BINANCE+BYBIT:perp`, `NSE`, `:spot`.
+                let (ex, ty) = f.split_once(':').unwrap_or((f, ""));
+                self.set_search_filter(&opentern_core::SearchFilter {
+                    kind: None,
+                    exchanges: ex.split('+').filter(|e| !e.is_empty()).map(str::to_uppercase).collect(),
+                    perp: match ty {
+                        "perp" => Some(true),
+                        "spot" => Some(false),
+                        _ => None,
+                    },
+                });
             } else if part == "light" {
                 // Handled in `new` (needs the egui context).
             } else if let Some(set) = part.strip_prefix("drawings:") {
@@ -682,6 +702,17 @@ impl App {
                         body_prices: Vec::new(),
                     });
                 }
+            } else if part == "note:ring" {
+                // A ringing alert's card (silent: volume 0), for screenshots.
+                crate::sound::ring(
+                    1,
+                    crate::sound::Spec {
+                        tone: crate::sound::Tone::Chime,
+                        repeat: crate::sound::Repeat::Until,
+                        volume: 0.0,
+                    },
+                );
+                self.notify_alert_fired("BTCUSDT", "BTCUSDT — Price crossing 81650", Some(1));
             } else if part == "note" {
                 // A sample notification, for screenshots of the widget.
                 self.notify(
@@ -692,6 +723,8 @@ impl App {
                 );
             } else if let Some(what) = part.strip_prefix("transfer:") {
                 self.transfer_still(what);
+            } else if let Some(what) = part.strip_prefix("nearby:") {
+                self.nearby_still(what);
             } else if let Some(cat) = part.strip_prefix("settings") {
                 use crate::settings::Cat;
                 let cat = Cat::ALL
@@ -835,6 +868,7 @@ impl App {
             } else if [
                 "position",
                 "position:sizing",
+                "position:drag",
                 "rect",
                 "rect:visibility",
                 "hline",
@@ -849,7 +883,9 @@ impl App {
                     "trend" | "trend:coords" => Tool::TrendLine,
                     _ => Tool::LongPosition,
                 };
-                self.still_tool = Some((tool, part.contains(':')));
+                // `position:drag` shows it mid-drag, not a panel.
+                self.still_drag = part == "position:drag";
+                self.still_tool = Some((tool, part.contains(':') && !self.still_drag));
             } else if part == "favbar" || part == "favbar:vertical" {
                 self.layout.fav_toolbar = true;
                 self.layout.fav_toolbar_vertical = part == "favbar:vertical";
@@ -1027,12 +1063,27 @@ impl App {
         self.recents = Some(list);
     }
 
-    pub fn search(&mut self, seq: u64, query: &str) {
+    pub fn search(&mut self, seq: u64, query: &str, filter: &opentern_core::SearchFilter) {
         self.search_seq = seq;
         self.hub.send(Request::Search {
             seq,
             query: query.to_string(),
+            filter: filter.clone(),
         });
+    }
+
+    /// Symbol search's filter as last left.
+    pub(crate) fn search_filter(&self) -> opentern_core::SearchFilter {
+        self.store
+            .value(SEARCH_FILTER_KEY)
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn set_search_filter(&mut self, f: &opentern_core::SearchFilter) {
+        if let Ok(j) = serde_json::to_string(f) {
+            let _ = self.store.set_value(SEARCH_FILTER_KEY, &j);
+        }
     }
 
     pub fn open_symbol(&mut self, symbol: Symbol) {
@@ -2430,8 +2481,10 @@ impl App {
         if self.demo {
             return;
         }
-        // A live chart owns its price. Mirror new chart bars into existing
-        // watchlist quotes without using cached or replayed chart prices.
+        // A symbol on a chart shows the chart's price in the watchlist too
+        // (`chart_price`). Only once the chart is live: a chart just opened
+        // shows the cached bars first, and their last close is old (it
+        // flashed in the watchlist).
         let mut moved = Vec::new();
         let slots = self.slots.iter().flatten().map(|s| &s.chart);
         for c in std::iter::once(&self.chart)
@@ -2450,23 +2503,20 @@ impl App {
         }
     }
 
-    pub(crate) fn on_watchlist_quote(&mut self, id: String, last: f64, prev: f64) {
+    /// A symbol's latest price and previous close from the quote feed.
+    pub(crate) fn on_quote(&mut self, id: String, last: f64, prev: f64) {
         self.quote_at.insert(id.clone(), std::time::Instant::now());
-        let last = if self.demo {
-            last
-        } else {
-            // The quote has no observation time and may describe another
-            // session. Only the chart's provider may update chart bars.
-            let slots = self.slots.iter().flatten().map(|slot| &slot.chart);
-            let price = std::iter::once(&self.chart)
-                .chain(slots)
-                .filter(|chart| chart.symbol.id == id && chart.status == opentern_data::Status::Live)
-                .find_map(Chart::last_price)
-                .unwrap_or(last);
-            self.indices_quote(&id, price);
-            self.spread_quote(&id, price, prev);
-            price
-        };
+        if self.demo {
+            self.quotes.insert(id, (last, prev));
+            return;
+        }
+        // A symbol on a live chart has one price, the chart's: its own
+        // feed is never behind the quotes, and the two arrive in no set
+        // order. A late quote used to move the chart back and fire its
+        // alerts (issue #46).
+        let last = self.chart_price(&id).unwrap_or(last);
+        self.indices_quote(&id, last);
+        self.spread_quote(&id, last, prev);
         self.quotes.insert(id, (last, prev));
     }
 
@@ -2495,7 +2545,7 @@ impl App {
                 Event::UsWatchQuote { id, quote } => {
                     self.us_watch_quotes.insert(id, quote);
                 }
-                Event::Quote { id, last, prev } => self.on_watchlist_quote(id, last, prev),
+                Event::Quote { id, last, prev } => self.on_quote(id, last, prev),
                 Event::Replaced { from, to } => self.pair_replaced(from, to),
                 Event::Funding { id, result } => {
                     let slots = self.slots.iter_mut().flatten().map(|s| &mut s.chart);
@@ -2880,6 +2930,9 @@ impl App {
                 visible_on: None,
             });
             self.chart_ui.draw.selected = Some(id);
+            if std::mem::take(&mut self.still_drag) {
+                self.chart_ui.draw.hold_for_still(id);
+            }
             if panel {
                 let key = match tool {
                     Tool::TrendLine => "drawing-coords-open",
@@ -2940,6 +2993,8 @@ impl App {
         if here {
             self.modal(&ctx);
         }
+        // Over any dialog: a device is waiting for an answer.
+        self.nearby_popup(&ctx);
         if let Some((custom, mut c)) = self.still_colors {
             let t = self.t();
             egui::Area::new(egui::Id::new("still-colors"))
@@ -2997,6 +3052,17 @@ impl App {
     ) {
         let activate = history.is_some();
         if let Some(history) = history {
+            // Protocol activation can arrive in the running window via a second process.
+            if let Some(id) = history.ring
+                && crate::sound::ringing(id)
+                && self
+                    .alerts
+                    .log
+                    .iter()
+                    .any(|f| f.alert_id == id && Some(&f.symbol) == history.symbol.as_ref())
+            {
+                crate::sound::stop(id);
+            }
             if let Some(id) = history.symbol
                 && self.chart.symbol.id != id
             {
@@ -3066,6 +3132,7 @@ impl App {
         }
         self.poll_lab();
         self.poll_alerts();
+        self.poll_nearby(ctx);
         self.poll_claude();
         self.poll_overview(ctx);
         self.autosave(false);

@@ -37,6 +37,10 @@ struct Feed {
     /// Bumped on every change; `resets` when the whole series is replaced.
     version: u64,
     resets: u64,
+    /// The session's fresh data has come (`Status::Live`). Before it the
+    /// bars are the cache's, whose last close can be hours old; alerts
+    /// wait, or they fired on it.
+    live: bool,
 }
 
 struct Run {
@@ -145,6 +149,7 @@ impl Watcher {
                     tz,
                     version: 0,
                     resets: 0,
+                    live: false,
                 },
             );
         }
@@ -193,6 +198,7 @@ impl Watcher {
                 f.version += 1;
             }
             Event::Lot { min_qty, .. } => f.symbol.min_qty = min_qty,
+            Event::Status { status, .. } => f.live = status == opentern_data::hub::Status::Live,
             _ => {}
         }
         None
@@ -202,7 +208,7 @@ impl Watcher {
     pub fn price(&self, symbol: &str) -> Option<f64> {
         self.feeds
             .values()
-            .filter(|f| f.symbol.id == symbol)
+            .filter(|f| f.symbol.id == symbol && f.live)
             .filter_map(|f| f.bars.last())
             .max_by_key(|b| b.time)
             .map(|b| b.close)
@@ -225,7 +231,7 @@ impl Watcher {
 
     /// What the alert sees now on `symbol` (one of a watchlist alert's).
     pub fn probe_on(&mut self, a: &Alert, symbol: &str, _now: i64) -> Probe {
-        let Some(f) = self.feeds.get(&feed_key(symbol, &a.tf, false)) else {
+        let Some(f) = self.feeds.get(&feed_key(symbol, &a.tf, false)).filter(|f| f.live) else {
             return Probe::Nothing;
         };
         let Some(last) = f.bars.last() else {
@@ -335,6 +341,8 @@ impl Watcher {
                         inputs: inst.inputs.clone(),
                         factory: inst.factory(),
                         links: Default::default(),
+                        // The watcher runs on the bars as they traded.
+                        real: None,
                         bars: std::sync::Arc::new(f.bars.clone()),
                         sessions: std::sync::Arc::new(f.sessions.clone()),
                         tf: f.tf,
@@ -449,6 +457,14 @@ mod tests {
             bars: vec![bar(0, 100.0), bar(60_000, 108.0)],
             complete: true,
         });
+        assert!(
+            matches!(w.probe_on(&list, &symbol.id, 60_000), Probe::Nothing),
+            "cached history cannot arm a bar-based alert before the feed becomes live"
+        );
+        w.apply(Event::Status {
+            chart: bars,
+            status: opentern_data::hub::Status::Live,
+        });
         assert!(matches!(w.probe(&price, 60_000), Probe::Nothing));
         assert!(matches!(
             w.probe_on(&list, &symbol.id, 60_000),
@@ -511,6 +527,9 @@ mod tests {
             })
             .is_none()
         );
+        // The cache's bars come first: the alert waits for the fresh ones.
+        assert!(matches!(w.probe(&a, 0), Probe::Nothing));
+        live(&mut w, session);
         let Probe::Values(v, _, t) = w.probe(&a, 0) else {
             panic!("no value")
         };
@@ -550,6 +569,13 @@ mod tests {
             }),
             ..Alert::default()
         }
+    }
+
+    fn live(w: &mut Watcher, session: u64) {
+        w.apply(Event::Status {
+            chart: session,
+            status: opentern_data::hub::Status::Live,
+        });
     }
 
     fn opened(w: &mut Watcher, a: &Alert) -> u64 {
@@ -600,6 +626,7 @@ mod tests {
             bars,
             complete: true,
         });
+        live(&mut w, session);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         let v = loop {
             match w.probe(&a, 0) {

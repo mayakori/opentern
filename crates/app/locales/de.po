@@ -23,6 +23,12 @@ msgstr "\"{0}\" ist keine E-Mail-Adresse."
 msgid "% of equity"
 msgstr "% des Kapitals"
 
+msgid "%-d %b %H:%M"
+msgstr "%-d. %b %H:%M"
+
+msgid "%-d %b %Y"
+msgstr "%-d. %b %Y"
+
 msgid "%B %Y"
 msgstr ""
 
@@ -280,6 +286,9 @@ msgstr "Darüber"
 msgid "Absolute"
 msgstr "Absolut"
 
+msgid "Accept and restart"
+msgstr "Annehmen und neu starten"
+
 msgid "Access token"
 msgstr "Zugriffstoken"
 
@@ -393,6 +402,9 @@ msgstr "Agent"
 msgid "Agent panel"
 msgstr "Agent-Panel"
 
+msgid "Alarm"
+msgstr "Wecker"
+
 msgid "Alert"
 msgstr "Alarm"
 
@@ -401,6 +413,9 @@ msgstr "Alarmlinien"
 
 msgid "Alert or line from the price scale"
 msgstr "Alarm oder Linie von der Preisskala"
+
+msgid "Alert sounds of their own"
+msgstr "Eigene Alarmtöne"
 
 msgid "Alerts"
 msgstr "Alarme"
@@ -433,8 +448,14 @@ msgstr "Alle Balken"
 msgid "All caught up"
 msgstr "Alles erledigt"
 
+msgid "All exchanges"
+msgstr "Alle Börsen"
+
 msgid "All sectors (Esc)"
 msgstr "Alle Sektoren (Esc)"
+
+msgid "All types"
+msgstr "Alle Typen"
 
 msgid "Allow"
 msgstr "Erlauben"
@@ -701,6 +722,9 @@ msgstr ""
 msgid "BOP"
 msgstr ""
 
+msgid "Back"
+msgstr "Zurück"
+
 msgid "Back to alerts"
 msgstr "Zurück zu den Alarmen"
 
@@ -761,6 +785,12 @@ msgstr "Werte der Balkenänderung"
 msgid "Bar color"
 msgstr "Balkenfarbe"
 
+msgid "Bar magnifier"
+msgstr "Bar-Lupe"
+
+msgid "Bar magnifier for strategies"
+msgstr "Bar-Lupe für Strategien"
+
 msgid "Bar replay"
 msgstr "Balken-Replay"
 
@@ -796,6 +826,9 @@ msgstr "MA-Typ der Basis"
 
 msgid "Bayesian"
 msgstr "Bayessch"
+
+msgid "Beep"
+msgstr "Piepton"
 
 msgid "Begin"
 msgstr "Los geht's"
@@ -860,6 +893,9 @@ msgstr "Orderbuch"
 
 msgid "Borders"
 msgstr "Rahmen"
+
+msgid "Bot token"
+msgstr "Bot-Token"
 
 msgid "Bought"
 msgstr "Gekauft"
@@ -1153,6 +1189,9 @@ msgstr "Charts in eigenen Fenstern"
 msgid "Charts, scripts and backtests. All on your own machine."
 msgstr "Charts, Skripte und Backtests. Alles auf deinem eigenen Rechner."
 
+msgid "Chat id"
+msgstr "Chat-ID"
+
 msgid "Chats"
 msgstr "Chats"
 
@@ -1164,6 +1203,9 @@ msgstr "Nach Updates suchen"
 
 msgid "Check for updates when Opentern starts"
 msgstr "Beim Start von Opentern nach Updates suchen"
+
+msgid "Check that both screens show this code."
+msgstr "Prüfe, dass beide Bildschirme diesen Code zeigen."
 
 #, message
 msgid "Check {0}"
@@ -1191,8 +1233,14 @@ msgstr "Änd. % heute"
 msgid "Children's Day"
 msgstr "Kindertag"
 
+msgid "Chime"
+msgstr "Glocke"
+
 msgid "Choose a Fib's levels with Levels on its bar, and save any drawing's style as a template."
 msgstr "Wähle die Niveaus eines Fib mit „Niveaus“ in seiner Leiste und speichere den Stil jeder Zeichnung als Vorlage."
+
+msgid "Choose a device"
+msgstr "Gerät auswählen"
 
 msgid "Choose a scripts folder"
 msgstr "Skriptordner wählen"
@@ -1248,6 +1296,9 @@ msgstr "Cache leeren"
 msgid "Clear everything?"
 msgstr "Alles löschen?"
 
+msgid "Clear filters"
+msgstr "Filter zurücksetzen"
+
 msgid "Clear history"
 msgstr "Verlauf löschen"
 
@@ -1299,6 +1350,9 @@ msgstr "Nur abgeschlossene Bars"
 #, message
 msgid "Closed {0}."
 msgstr "{0} geschlossen."
+
+msgid "Closer to TradingView"
+msgstr "Näher an TradingView"
 
 msgid "Closes {0}"
 msgstr "Schließt {0}"
@@ -1394,8 +1448,14 @@ msgstr "Verbinde"
 msgid "Connecting directly until it's back. Check that it's running, or set a proxy in Settings → Data providers."
 msgstr "Bis er wieder da ist, wird direkt verbunden. Prüfe, ob er läuft, oder lege einen Proxy unter Einstellungen → Datenanbieter fest."
 
+msgid "Connecting to {name}"
+msgstr "Verbinde mit {name}"
+
 msgid "Connection dropped, trying again"
 msgstr "Verbindung abgebrochen, neuer Versuch"
+
+msgid "Connection refused"
+msgstr "Verbindung abgelehnt"
 
 msgid "Connors RSI"
 msgstr "Connors RSI"
@@ -1461,6 +1521,13 @@ msgstr "Updates konnten gerade nicht geprüft werden. Versuche es später noch e
 msgid "Couldn't check. Make sure you are connected to the internet."
 msgstr "Prüfung nicht möglich. Stelle sicher, dass du mit dem Internet verbunden bist."
 
+msgid "Couldn't connect"
+msgstr "Keine Verbindung"
+
+#, message
+msgid "Couldn't connect to {name}. Check that both are on the same network, then try again."
+msgstr "Keine Verbindung zu {name}. Prüfe, dass beide im selben Netzwerk sind, und versuche es erneut."
+
 #, message
 msgid "Couldn't connect. Check your internet connection."
 msgstr "Keine Verbindung. Prüfe deine Internetverbindung."
@@ -1501,6 +1568,10 @@ msgid "Couldn't make the folder: {e}"
 msgstr "Ordner konnte nicht erstellt werden: {e}"
 
 #, message
+msgid "Couldn't make this device's key."
+msgstr "Der Schlüssel dieses Geräts konnte nicht erstellt werden."
+
+#, message
 msgid "Couldn't move it: {e}"
 msgstr "Verschieben nicht möglich: {e}"
 
@@ -1511,6 +1582,13 @@ msgstr "Zwischenablage konnte nicht geöffnet werden: {e}"
 #, message
 msgid "Couldn't paste it: {e}"
 msgstr "Einfügen nicht möglich: {e}"
+
+msgid "Couldn't play the sound"
+msgstr "Ton konnte nicht abgespielt werden"
+
+#, message
+msgid "Couldn't play the sound: {e}"
+msgstr "Ton konnte nicht abgespielt werden: {e}"
 
 #, message
 msgid "Couldn't reach Yahoo."
@@ -1566,6 +1644,9 @@ msgstr "Speichern im Schlüsselbund nicht möglich: {e}"
 msgid "Couldn't save: {e}"
 msgstr "Speichern nicht möglich: {e}"
 
+msgid "Couldn't send"
+msgstr "Senden fehlgeschlagen"
+
 #, message
 msgid "Couldn't set Opentern to start at login: {e}"
 msgstr "Opentern konnte nicht für den Start bei der Anmeldung eingerichtet werden: {e}"
@@ -1587,6 +1668,9 @@ msgstr "Aktualisierung nicht möglich: {0}. Klicke, um es erneut zu versuchen."
 #, message
 msgid "Couldn't update: {e}"
 msgstr "Aktualisierung nicht möglich: {e}"
+
+msgid "Couldn't use the local network."
+msgstr "Das lokale Netzwerk ist nicht nutzbar."
 
 msgid "Count in the index"
 msgstr "Im Index zählen"
@@ -1733,6 +1817,9 @@ msgstr "Dez"
 msgid "December"
 msgstr "Dezember"
 
+msgid "Decline"
+msgstr "Ablehnen"
+
 msgid "Declined"
 msgstr "Abgelehnt"
 
@@ -1741,6 +1828,9 @@ msgstr "Tiefere Ebenen, feine Ränder, ein frischeres Grün, und Dialoge, Menüs
 
 msgid "Default"
 msgstr "Standard"
+
+msgid "Default ({0})"
+msgstr "Standard ({0})"
 
 msgid "Default for new tabs"
 msgstr "Standard für neue Tabs"
@@ -2319,8 +2409,11 @@ msgstr "Füllung"
 msgid "Fill in every field first."
 msgstr "Fülle zuerst jedes Feld aus."
 
-msgid "Fill in the SMTP server, your address and where to send, or turn email off."
-msgstr "Trage SMTP-Server, deine Adresse und den Empfänger ein oder schalte E-Mail aus."
+msgid "Fill in the SMTP server, your address and where to send."
+msgstr "Fülle SMTP-Server, deine Adresse und den Empfänger aus."
+
+msgid "Fill on real prices"
+msgstr "Zu echten Preisen ausführen"
 
 msgid "Fill orders on bar close"
 msgstr "Orders zum Balkenschluss ausführen"
@@ -2328,12 +2421,21 @@ msgstr "Orders zum Balkenschluss ausführen"
 msgid "Fills"
 msgstr "Füllungen"
 
+msgid "Fills orders on past bars along the smaller bars inside them, as TradingView's bar magnifier does"
+msgstr "Führt Orders auf vergangenen Kerzen entlang der kleineren Kerzen darin aus, wie die Bar-Lupe von TradingView"
+
 msgid "Filter"
 msgstr "Filter"
+
+msgid "Filters in symbol search"
+msgstr "Filter in der Symbolsuche"
 
 #, message
 msgid "Find files: {0}"
 msgstr "Dateien suchen: {0}"
+
+msgid "Findable by trusted devices"
+msgstr "Für vertrauenswürdige Geräte auffindbar"
 
 msgid "First trade"
 msgstr "Erster Trade"
@@ -2376,6 +2478,9 @@ msgstr "Prognose- und Messwerkzeuge"
 
 msgid "Forex"
 msgstr "Forex"
+
+msgid "Forget"
+msgstr "Vergessen"
 
 msgid "Forward one bar"
 msgstr "Einen Balken vor"
@@ -2466,6 +2571,9 @@ msgstr "Geometrische Formen"
 msgid "Get an alert when a price moves by a percentage within a few bars, or set one alert on every symbol in a watchlist. Pick Change in % or Every symbol in."
 msgstr "Lass dich benachrichtigen, wenn sich ein Kurs innerhalb weniger Bars um einen Prozentsatz bewegt, oder setze einen Alarm auf jedes Symbol einer Watchlist. Wähle Veränderung in % oder Jedes Symbol in."
 
+msgid "Getting your data ready"
+msgstr "Deine Daten werden vorbereitet"
+
 msgid "GitHub couldn't be reached. Check your connection and try again."
 msgstr "GitHub ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut."
 
@@ -2525,6 +2633,9 @@ msgstr ""
 
 msgid "Hangul Proclamation Day"
 msgstr "Hangul-Tag"
+
+msgid "Harp"
+msgstr "Harfe"
 
 msgid "Head"
 msgstr "Kopf"
@@ -2633,6 +2744,9 @@ msgstr "Horizontale Symbolleiste"
 
 msgid "Horz grid lines"
 msgstr "Horiz. Gitterlinien"
+
+msgid "Host not found"
+msgstr "Host nicht gefunden"
 
 msgid "Hotlists"
 msgstr "Hotlists"
@@ -2869,8 +2983,8 @@ msgstr "Kagi"
 msgid "Keep checking alerts"
 msgstr "Alarme weiter prüfen"
 
-msgid "Keep checking, even after a restart"
-msgstr "Weiter prüfen, auch nach einem Neustart"
+msgid "Keep checking, even after your computer restarts"
+msgstr "Weiter prüfen, auch nach einem Neustart des Computers"
 
 msgid "Keep text"
 msgstr "Text behalten"
@@ -3216,6 +3330,9 @@ msgstr "{0} angesehen"
 msgid "Looked up indicators"
 msgstr "Indikatoren nachgeschlagen"
 
+msgid "Looking for nearby devices"
+msgstr "Suche Geräte in der Nähe"
+
 msgid "Looking for your other device"
 msgstr "Dein anderes Gerät wird gesucht"
 
@@ -3389,6 +3506,9 @@ msgstr "Margin für Short-Positionen"
 
 msgid "Margin in use {0}{unit} · Buying power {1}{unit}"
 msgstr "Genutzte Margin {0}{unit} · Kaufkraft {1}{unit}"
+
+msgid "Marimba"
+msgstr "Marimba"
 
 msgid "Marine Day"
 msgstr "Tag des Meeres"
@@ -3701,6 +3821,9 @@ msgstr "Multiplikator 3"
 msgid "Municipal Corporation Elections (Maharashtra)"
 msgstr "Kommunalwahlen (Maharashtra)"
 
+msgid "Mute"
+msgstr "Stumm"
+
 msgid "My plan includes SIP"
 msgstr "Mein Tarif enthält SIP"
 
@@ -3776,6 +3899,9 @@ msgstr "Neues Konto"
 
 msgid "New chat"
 msgstr "Neuer Chat"
+
+msgid "New device? On it, open Export and import → Import → Receive."
+msgstr "Neues Gerät? Öffne dort Export und Import → Import → Empfangen."
 
 msgid "New folder"
 msgstr "Neuer Ordner"
@@ -3890,6 +4016,9 @@ msgstr "Noch keine Indizes"
 msgid "No lists match"
 msgstr "Keine passenden Listen"
 
+msgid "No longer visible"
+msgstr "Nicht mehr sichtbar"
+
 msgid "No matches"
 msgstr "Keine Treffer"
 
@@ -3936,6 +4065,9 @@ msgstr "Noch keine Skripte. Drücke +, um eines zu beginnen."
 
 msgid "No section"
 msgstr "Kein Abschnitt"
+
+msgid "No sound player found"
+msgstr "Kein Audioplayer gefunden"
 
 msgid "No strategy on the chart"
 msgstr "Keine Strategie auf dem Chart"
@@ -3985,6 +4117,9 @@ msgstr "Noch nicht genug Wochen an Verlauf"
 
 msgid "Not installed"
 msgstr "Nicht installiert"
+
+msgid "Not set up"
+msgstr "Nicht eingerichtet"
 
 msgid "Not yet tried with a real account. Compare its prices with another source before relying on them."
 msgstr "Noch nicht mit einem echten Konto getestet. Vergleiche die Kurse mit einer anderen Quelle, bevor du dich darauf verlässt."
@@ -4106,6 +4241,9 @@ msgstr "Ein"
 msgid "On Balance Volume"
 msgstr "On-Balance-Volumen"
 
+msgid "On a Heikin Ashi chart, fills orders at the real prices, not the chart's"
+msgstr "Führt Orders auf einem Heikin-Ashi-Chart zu den echten Preisen aus, nicht zu denen des Charts"
+
 msgid "On a network that blocks market data, add a proxy in Settings → Data providers, or Opentern uses your computer's. A red notice shows if it stops answering."
 msgstr "Sperrt dein Netz Marktdaten, trage unter Einstellungen → Datenanbieter einen Proxy ein, oder Opentern nutzt den deines Computers. Ein roter Hinweis erscheint, wenn er nicht mehr antwortet."
 
@@ -4115,8 +4253,14 @@ msgstr "Auf dem Chart"
 msgid "On the line"
 msgstr "Auf der Linie"
 
+msgid "On your other device, open Export and import → Send to another device."
+msgstr "Öffne auf deinem anderen Gerät Export und Import → An ein anderes Gerät senden."
+
 msgid "OnBalanceVolume"
 msgstr "On-Balance-Volumen"
+
+msgid "Once"
+msgstr "Einmal"
 
 msgid "Once per bar"
 msgstr "Einmal pro Balken"
@@ -4362,6 +4506,12 @@ msgstr ""
 msgid "Paid between longs and shorts at the countdown's end. Positive: longs pay shorts."
 msgstr "Zwischen Longs und Shorts am Ende des Countdowns gezahlt. Positiv: Longs zahlen Shorts."
 
+msgid "Pair"
+msgstr "Koppeln"
+
+msgid "Pair with {name}?"
+msgstr "Mit {name} koppeln?"
+
 msgid "Paper Trading"
 msgstr "Papierhandel"
 
@@ -4409,11 +4559,11 @@ msgstr "Bild einfügen"
 msgid "Paste it anywhere."
 msgstr "Füge ihn irgendwo ein."
 
-msgid "Paste the email password (an app password), or turn email off."
-msgstr "Füge das E-Mail-Passwort (ein App-Passwort) ein oder schalte E-Mail aus."
+msgid "Paste the email password (an app password)."
+msgstr "Füge das E-Mail-Passwort ein (ein App-Passwort)."
 
-msgid "Paste your Telegram bot token, or turn Telegram off."
-msgstr "Füge dein Telegram-Bot-Token ein oder schalte Telegram aus."
+msgid "Paste your Telegram bot token."
+msgstr "Füge den Token deines Telegram-Bots ein."
 
 #, message
 msgid "Pasted {dest}."
@@ -4479,15 +4629,24 @@ msgstr "Performance"
 msgid "Periods"
 msgstr "Perioden"
 
+msgid "Perpetual"
+msgstr "Perpetual"
+
 msgid "Pick a date"
 msgstr "Datum wählen"
 
 msgid "Pick a symbol"
 msgstr "Symbol wählen"
 
+msgid "Pick a tone, how many times it plays and how loud in Settings → Notifications. It works even with notifications off, and closing the alert's card stops it."
+msgstr "Wähle in Einstellungen → Benachrichtigungen einen Ton, wie oft er spielt und wie laut. Er klingt auch ohne Benachrichtigungen, und das Schließen der Alarmkarte stoppt ihn."
+
 #, message
 msgid "Pick at least one input to optimize."
 msgstr "Wähle mindestens eine Eingabe zum Optimieren."
+
+msgid "Pick exchanges, and Spot or Perpetual for coins, beside the tabs. Search remembers them for next time."
+msgstr "Wähle neben den Tabs Börsen und, für Coins, Spot oder Perpetual. Die Suche merkt sie sich für das nächste Mal."
 
 msgid "Pick the markets to follow"
 msgstr "Wähle die Märkte, denen du folgst"
@@ -4501,6 +4660,9 @@ msgstr "Wähle deinen Agenten"
 msgid "Pick your first chart"
 msgstr "Wähle deinen ersten Chart"
 
+msgid "Pine functions in loops, one-cancels-the-other orders and Heikin Ashi fills match TradingView, and alerts no longer fire on a late price."
+msgstr "Pine-Funktionen in Schleifen, One-Cancels-Other-Orders und Heikin-Ashi-Ausführungen stimmen mit TradingView überein, und Alarme lösen nicht mehr bei einem verspäteten Kurs aus."
+
 msgid "Pine inputs as on TradingView"
 msgstr "Pine-Eingaben wie bei TradingView"
 
@@ -4509,6 +4671,9 @@ msgstr "Pine-Plots wie auf TradingView"
 
 msgid "Pine, Luau and JavaScript scripts stay sealed inside Opentern. They are safer alternatives."
 msgstr "Pine-, Luau- und JavaScript-Skripte bleiben in Opentern abgeschottet. Sie sind sicherere Alternativen."
+
+msgid "Ping"
+msgstr "Ping"
 
 msgid "Pink"
 msgstr "Pink"
@@ -5017,6 +5182,9 @@ msgstr "Renko"
 msgid "Reopen closed workspace"
 msgstr "Geschlossenen Arbeitsbereich wieder öffnen"
 
+msgid "Repeat"
+msgstr "Wiederholen"
+
 msgid "Replace"
 msgstr "Ersetzen"
 
@@ -5080,6 +5248,9 @@ msgstr "Tag der Achtung vor dem Alter"
 
 msgid "Restart Opentern"
 msgstr "Opentern neu starten"
+
+msgid "Restarting"
+msgstr "Wird neu gestartet"
 
 msgid "Restore factory defaults"
 msgstr "Werkseinstellungen wiederherstellen"
@@ -5302,6 +5473,9 @@ msgstr "{file} gespeichert."
 msgid "Saved."
 msgstr "Gespeichert."
 
+msgid "Saving a backup"
+msgstr "Sicherung wird gespeichert"
+
 msgid "Scale and more"
 msgstr "Skala und mehr"
 
@@ -5401,6 +5575,9 @@ msgstr "Sekunden"
 msgid "Secret key"
 msgstr "Geheimer Schlüssel"
 
+msgid "Secure connection failed"
+msgstr "Sichere Verbindung fehlgeschlagen"
+
 msgid "See your price alerts as lines on the chart and drag one to move its alert. Turn them on in Chart settings → Scales and lines."
 msgstr "Sieh deine Preisalarme als Linien im Chart und zieh eine, um ihren Alarm zu verschieben. Einschalten unter Charteinstellungen → Skalen und Linien."
 
@@ -5431,20 +5608,35 @@ msgstr "Senden"
 msgid "Send a test email"
 msgstr "Test-E-Mail senden"
 
+msgid "Send a test message"
+msgstr "Testnachricht senden"
+
 msgid "Send to"
 msgstr "Senden an"
+
+msgid "Send to a nearby device"
+msgstr "An ein Gerät in der Nähe senden"
 
 msgid "Send to another device"
 msgstr "An ein anderes Gerät senden"
 
+msgid "Sending"
+msgstr "Wird gesendet"
+
+msgid "Sending to {name}"
+msgstr "Sende an {name}"
+
 msgid "Sending to {peer}"
 msgstr "Sende an {peer}"
 
-msgid "Sending…"
-msgstr "Wird gesendet…"
+msgid "Sent to {name}"
+msgstr "An {name} gesendet"
 
 msgid "Sent to {peer}"
 msgstr "An {peer} gesendet"
+
+msgid "Sent. Check Telegram."
+msgstr "Gesendet. Sieh in Telegram nach."
 
 msgid "Sent. Check your inbox."
 msgstr "Gesendet. Prüfe deinen Posteingang."
@@ -5464,11 +5656,26 @@ msgstr "Sitzung"
 msgid "Session Volume Profile"
 msgstr "Sitzungs-Volumenprofil"
 
+msgid "Set up Telegram in Settings → Notifications first."
+msgstr "Richte Telegram zuerst unter Einstellungen → Benachrichtigungen ein."
+
+msgid "Set up Telegram in Settings → Notifications."
+msgstr "Richte Telegram unter Einstellungen → Benachrichtigungen ein."
+
+msgid "Set up email in Settings → Notifications first."
+msgstr "Richte E-Mail zuerst unter Einstellungen → Benachrichtigungen ein."
+
+msgid "Set up email in Settings → Notifications."
+msgstr "Richte E-Mail unter Einstellungen → Benachrichtigungen ein."
+
 msgid "Settings"
 msgstr "Einstellungen"
 
 msgid "Settings → Drawings sets how new drawings look. Right-click the chart for a quick menu."
 msgstr "Einstellungen → Zeichnungen legt fest, wie neue Zeichnungen aussehen. Rechtsklick auf den Chart öffnet ein schnelles Menü."
+
+msgid "Settings → Export and import shows the Opentern apps near you. Pair once, then click one to send your workspace, no code needed."
+msgstr "Einstellungen → Export und Import zeigt die Opentern-Apps in deiner Nähe. Einmal koppeln, dann eine anklicken, um deinen Arbeitsbereich zu senden, ganz ohne Code."
 
 msgid "Settings → Export and import → Import → Receive"
 msgstr "Einstellungen → Export und Import → Importieren → Empfangen"
@@ -5741,6 +5948,9 @@ msgstr "Split oder Bonus"
 
 msgid "Sports Day"
 msgstr "Tag des Sports"
+
+msgid "Spot"
+msgstr "Spot"
 
 msgid "Spread {0}"
 msgstr ""
@@ -6057,12 +6267,6 @@ msgstr "Zahnversatz"
 msgid "Telegram"
 msgstr "Telegram"
 
-msgid "Telegram bot token"
-msgstr "Telegram-Bot-Token"
-
-msgid "Telegram chat id"
-msgstr "Telegram-Chat-ID"
-
 msgid "Template"
 msgstr "Vorlage"
 
@@ -6341,6 +6545,9 @@ msgstr "Zeit"
 msgid "Time Weighted Average Price"
 msgstr "Zeitgewichteter Durchschnittspreis"
 
+msgid "Timed out"
+msgstr "Zeitüberschreitung"
+
 msgid "Timeframe"
 msgstr "Zeitrahmen"
 
@@ -6367,6 +6574,9 @@ msgstr "Tokio"
 
 msgid "Tomorrow"
 msgstr "Morgen"
+
+msgid "Tone"
+msgstr "Ton"
 
 msgid "Too many wrong codes. Start again."
 msgstr "Zu viele falsche Codes. Beginne von vorn."
@@ -6485,6 +6695,18 @@ msgstr "True Range"
 msgid "True Strength Index"
 msgstr "True Strength Index"
 
+msgid "Trust"
+msgstr "Vertrauen"
+
+msgid "Trust {peer}?"
+msgstr "{peer} vertrauen?"
+
+msgid "Trusted devices on this network can send to this one while Opentern is open. Nothing else can see it."
+msgstr "Vertrauenswürdige Geräte in diesem Netzwerk können hierher senden, solange Opentern geöffnet ist. Andere sehen dieses Gerät nicht."
+
+msgid "Trusted {when}"
+msgstr "Vertraut seit {when}"
+
 msgid "Try again"
 msgstr "Erneut versuchen"
 
@@ -6493,6 +6715,9 @@ msgstr "Di"
 
 msgid "Tuesday"
 msgstr "Dienstag"
+
+msgid "Turn on Bar magnifier in a strategy's Properties and its stops and limits fill along the smaller bars inside each bar, as on TradingView."
+msgstr "Schalte die Bar-Lupe in den Eigenschaften einer Strategie ein, und ihre Stops und Limits werden entlang der kleineren Bars in jeder Bar ausgeführt, wie bei TradingView."
 
 msgid "Turn on to trade from the ladder (paper only)"
 msgstr "Einschalten, um aus der Leiter zu handeln (nur Papierhandel)"
@@ -6541,6 +6766,9 @@ msgstr "Sitzung zum Unionshaushalt"
 
 msgid "Unrealized"
 msgstr "Unrealisiert"
+
+msgid "Until I stop it"
+msgstr "Bis ich es stoppe"
 
 msgid "Untitled"
 msgstr "Unbenannt"
@@ -6655,6 +6883,9 @@ msgstr "Exponentiellen MA verwenden"
 msgid "Use Google's Antigravity CLI beside Claude and Codex. It runs your own agy with your own sign-in, sees the chart and uses the same tools."
 msgstr "Nutze Googles Antigravity CLI neben Claude und Codex. Es startet dein eigenes agy mit deiner eigenen Anmeldung, sieht den Chart und nutzt dieselben Werkzeuge."
 
+msgid "Use an OTP instead"
+msgstr "Stattdessen Einmalcode verwenden"
+
 msgid "Use an address like socks5://127.0.0.1:7890 or http://127.0.0.1:7890"
 msgstr "Gib eine Adresse wie socks5://127.0.0.1:7890 oder http://127.0.0.1:7890 ein"
 
@@ -6758,6 +6989,9 @@ msgstr "Sichtbarkeit nach Intervall"
 msgid "Visible Average Price"
 msgstr "Sichtbarer Durchschnittspreis"
 
+msgid "Visible as {0}"
+msgstr "Sichtbar als {0}"
+
 msgid "Vol {0}"
 msgstr "Vol. {0}"
 
@@ -6811,6 +7045,15 @@ msgstr "Warte auf das andere Gerät"
 
 msgid "Waiting for your answer"
 msgstr "Wartet auf deine Antwort"
+
+msgid "Waiting for {name}"
+msgstr "Warte auf {name}"
+
+msgid "Waiting for {name} to accept"
+msgstr "Warte, bis {name} annimmt"
+
+msgid "Waiting for {peer}"
+msgstr "Warte auf {peer}"
 
 msgid "Waiting to buy"
 msgstr "Wartet auf Kauf"
@@ -6900,6 +7143,9 @@ msgstr "Neuigkeiten"
 msgid "When Opentern is closed"
 msgstr "Wenn Opentern geschlossen ist"
 
+msgid "When a webhook, Telegram message or email doesn't go through, the alert's row says why until it works again."
+msgstr "Wenn ein Webhook, eine Telegram-Nachricht oder eine E-Mail nicht durchgeht, sagt die Zeile des Alarms, warum, bis es wieder klappt."
+
 msgid "When it's"
 msgstr "Wenn es"
 
@@ -6911,6 +7157,9 @@ msgstr "Hake beim Speichern einer Zeichnungsvorlage „Text behalten“ an, dann
 
 msgid "Whit Monday"
 msgstr "Pfingstmontag"
+
+msgid "Why an alert didn't arrive"
+msgstr "Warum ein Alarm nicht ankam"
 
 msgid "Wick"
 msgstr "Docht"
@@ -7491,6 +7740,13 @@ msgstr "noch {left}"
 msgid "{m}-minute limit"
 msgstr "{m}-Minuten-Limit"
 
+msgid "{name} declined"
+msgstr "{name} hat abgelehnt"
+
+#, message
+msgid "{name} didn't trust this device."
+msgstr "{name} hat diesem Gerät nicht vertraut."
+
 #, message
 msgid "{name} isn't signed in. Run {cmd} in a terminal once to sign in, then try again."
 msgstr "{name} ist nicht angemeldet. Führe einmal {cmd} in einem Terminal aus und versuche es dann erneut."
@@ -7520,6 +7776,9 @@ msgstr "{n} Tage"
 msgid "{n} drawings"
 msgstr "{n} Zeichnungen"
 
+msgid "{n} exchanges"
+msgstr "{n} Börsen"
+
 msgid "{n} hours"
 msgstr "{n} Stunden"
 
@@ -7535,6 +7794,9 @@ msgstr "{n} Sekunden"
 msgid "{n} symbols"
 msgstr "{n} Symbole"
 
+msgid "{n} times"
+msgstr "{n}-mal"
+
 msgid "{n} weeks"
 msgstr "{n} Wochen"
 
@@ -7543,6 +7805,9 @@ msgstr "{n}{plus} Jahr"
 
 msgid "{n}{plus} yrs"
 msgstr "{n}{plus} Jahre"
+
+msgid "{peer} stopped sending"
+msgstr "{peer} hat das Senden beendet"
 
 msgid "{p} runs of {combos} combinations on the chart's {n} bars."
 msgstr "{p} Läufe von {combos} Kombinationen auf den {n} Balken des Charts."

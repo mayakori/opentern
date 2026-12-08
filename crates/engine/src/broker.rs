@@ -73,10 +73,46 @@ pub struct Props {
     /// limit for it to fill.
     #[serde(default)]
     pub limit_ticks: u32,
+    /// `fill_orders_on_standard_ohlc`: on a Heikin Ashi chart, orders fill
+    /// at the bars as they traded, not the chart's (the script still runs
+    /// on the chart's). The runtime hands the broker those bars.
+    #[serde(default)]
+    pub standard_ohlc: bool,
+    /// `use_bar_magnifier`: historical bars fill along the lower-timeframe
+    /// bars inside them ([`magnifier_tf`]) where there are some.
+    #[serde(default)]
+    pub magnifier: bool,
 }
 
 fn yes() -> bool {
     true
+}
+
+/// The lower timeframe the bar magnifier looks inside a chart bar with:
+/// TradingView's table (a chart timeframe takes the row at or below it).
+/// None for second charts and shorter, which it doesn't magnify.
+pub fn magnifier_tf(chart: opentern_core::Timeframe) -> Option<opentern_core::Timeframe> {
+    const MIN: i64 = 60_000;
+    const DAY: i64 = 1_440 * MIN;
+    // A month (no fixed length) takes the longest row.
+    let ms = chart.millis().unwrap_or(i64::MAX);
+    let ltf = [
+        (7 * DAY, "1D"),
+        (3 * DAY, "4h"),
+        (DAY, "1h"),
+        (240 * MIN, "30"),
+        (60 * MIN, "10"),
+        (30 * MIN, "5"),
+        (15 * MIN, "2"),
+        (10 * MIN, "1"),
+        (5 * MIN, "30S"),
+        (MIN, "10S"),
+        (30_000, "5S"),
+    ]
+    .into_iter()
+    .find(|(at, _)| ms >= *at)?
+    .1;
+    opentern_core::Timeframe::parse(ltf)
 }
 
 /// `syminfo.mincontract` by `syminfo.type`: whole shares and contracts;
@@ -109,6 +145,8 @@ impl Default for Props {
             nearest_exit: true,
             close_any: false,
             limit_ticks: 0,
+            standard_ohlc: false,
+            magnifier: false,
         }
     }
 }
@@ -165,6 +203,11 @@ impl Props {
             nearest_exit: v6,
             close_any: s("close_entries_rule").eq_ignore_ascii_case("any"),
             limit_ticks: f("backtest_fill_limits_assumption", 0.0).max(0.0) as u32,
+            standard_ohlc: v
+                .get("fill_orders_on_standard_ohlc")
+                .and_then(|x| x.as_bool())
+                .unwrap_or(false),
+            magnifier: v.get("use_bar_magnifier").and_then(|x| x.as_bool()).unwrap_or(false),
         }
     }
 
@@ -194,6 +237,8 @@ impl Props {
             "margin_short": self.margin_short,
             "close_entries_rule": if self.close_any { "ANY" } else { "FIFO" },
             "backtest_fill_limits_assumption": self.limit_ticks,
+            "fill_orders_on_standard_ohlc": self.standard_ohlc,
+            "use_bar_magnifier": self.magnifier,
         })
     }
 
@@ -416,7 +461,7 @@ struct PriceHit {
 
 #[derive(Clone, Debug, PartialEq)]
 struct BarExecution {
-    path: [f64; 4],
+    path: Vec<f64>,
     vertex: usize,
     last_vertex: usize,
     at_vertex: bool,
@@ -1030,6 +1075,26 @@ impl Broker {
     }
 
     /// One-cancels-all: what a fill of `o` does to the other orders.
+    /// Fills market orders at `price`, in the order they were placed. Each
+    /// fill's OCA group cancels or reduces the orders after it in the batch
+    /// as well as `others`: two orders of one group never both fill at one
+    /// open or close.
+    fn fill_batch(&mut self, mut batch: Vec<Order>, price: f64, others: &mut Vec<Order>) {
+        let mut i = 0;
+        while i < batch.len() {
+            if self.halted() {
+                break;
+            }
+            let o = batch[i].clone();
+            let filled = self.execute(&o, price);
+            Self::oca(&o, filled, others);
+            let mut after = batch.split_off(i + 1);
+            Self::oca(&o, filled, &mut after);
+            batch.extend(after);
+            i += 1;
+        }
+    }
+
     fn oca(o: &Order, filled: f64, others: &mut Vec<Order>) {
         if o.oca_name.is_empty() || filled <= 0.0 {
             return;
@@ -1192,6 +1257,13 @@ impl Broker {
 
     /// Fills what was ordered on the previous bar against this bar.
     pub fn open_bar(&mut self, index: usize, bar: &Bar) {
+        self.open_bar_on(index, bar, &Self::path(bar));
+    }
+
+    /// [`Broker::open_bar`] along `path`, the prices the bar went through
+    /// from its open (the bar magnifier's: each lower-timeframe bar's own
+    /// open → high/low → close, one after another).
+    pub fn open_bar_on(&mut self, index: usize, bar: &Bar, path: &[f64]) {
         self.bar = index;
         self.time = bar.time;
         self.mark = bar.close;
@@ -1200,18 +1272,11 @@ impl Broker {
         let (market, mut waiting): (Vec<Order>, Vec<Order>) = pending.into_iter().partition(|o| {
             matches!(o.kind, OrderKind::Close) || (o.kind != OrderKind::Exit && o.limit.is_none() && o.stop.is_none())
         });
-        for o in &market {
-            if self.halted() {
-                break;
-            }
-            let filled = self.execute(o, bar.open);
-            Self::oca(o, filled, &mut waiting);
-        }
+        self.fill_batch(market, bar.open, &mut waiting);
         self.margin_call(bar.open);
         self.check_risk(bar.open);
         // Then stops and limits along the intrabar path.
-        let path = Self::path(bar);
-        for seg in 0..3 {
+        for seg in 0..path.len().saturating_sub(1) {
             let (a, b) = (path[seg], path[seg + 1]);
             let mut k = 0;
             if self.halted() {
@@ -1258,6 +1323,12 @@ impl Broker {
         }
     }
 
+    /// The prices a run of lower-timeframe bars went through, each one
+    /// open → high/low → close as [`Broker::open_bar`] assumes for a bar.
+    pub fn intrabar_path(bars: &[Bar]) -> Vec<f64> {
+        bars.iter().flat_map(Self::path).collect()
+    }
+
     fn path(bar: &Bar) -> [f64; 4] {
         if (bar.high - bar.open).abs() <= (bar.open - bar.low).abs() {
             [bar.open, bar.high, bar.low, bar.close]
@@ -1268,6 +1339,11 @@ impl Broker {
 
     /// Starts the resumable execution used by strategies that recalculate on fills.
     pub fn begin_fill_bar(&mut self, index: usize, bar: &Bar) {
+        self.begin_fill_bar_on(index, bar, Self::path(bar).to_vec());
+    }
+
+    /// [`Broker::begin_fill_bar`] along `path` (see [`Broker::open_bar_on`]).
+    pub fn begin_fill_bar_on(&mut self, index: usize, bar: &Bar, path: Vec<f64>) {
         self.bar = index;
         self.time = bar.time;
         self.mark = bar.open;
@@ -1275,10 +1351,11 @@ impl Broker {
             lot.hi = lot.hi.max(bar.open);
             lot.lo = lot.lo.min(bar.open);
         }
+        let last_vertex = path.len().saturating_sub(1);
         self.execution = Some(BarExecution {
-            path: Self::path(bar),
+            path,
             vertex: 0,
-            last_vertex: 3,
+            last_vertex,
             at_vertex: true,
             price: bar.open,
             previous_tick: false,
@@ -1343,7 +1420,7 @@ impl Broker {
             }
         }
         self.execution = Some(BarExecution {
-            path,
+            path: path.to_vec(),
             vertex: 0,
             last_vertex,
             at_vertex: last_vertex == 0,
@@ -1643,12 +1720,9 @@ impl Broker {
             .collect();
         if !now.is_empty() {
             self.pending.retain(|o| !now.contains(o));
-            for o in &now {
-                let filled = self.execute(o, bar.close);
-                let mut rest = std::mem::take(&mut self.pending);
-                Self::oca(o, filled, &mut rest);
-                self.pending = rest;
-            }
+            let mut rest = std::mem::take(&mut self.pending);
+            self.fill_batch(now, bar.close, &mut rest);
+            self.pending = rest;
         }
         self.check_risk(bar.close);
         self.record_close(bar);
@@ -1692,11 +1766,13 @@ mod tests {
             nearest_exit: true,
             close_any: true,
             limit_ticks: 2,
+            standard_ohlc: true,
+            magnifier: true,
         };
         assert_eq!(Props::from_json(&p.to_json(), 0.5, 0.0), p);
         let base = Props::default();
         let d = p.diff_json(&base);
-        assert_eq!(d.as_object().map(|o| o.len()), Some(14));
+        assert_eq!(d.as_object().map(|o| o.len()), Some(16));
         let mut q = base.clone();
         q.slippage = 2;
         assert_eq!(q.diff_json(&base), serde_json::json!({"slippage": 2}));
@@ -1985,6 +2061,114 @@ mod tests {
         });
         assert_eq!(b.position_size(), 0.0);
         assert_eq!(b.trades.len(), 1);
+    }
+
+    /// TradingView's table of the lower timeframe the magnifier uses.
+    #[test]
+    fn magnifier_timeframes_follow_tradingviews_table() {
+        let tf = |s: &str| opentern_core::Timeframe::parse(s).unwrap();
+        let ltf = |s: &str| magnifier_tf(tf(s)).map(|t| t.label());
+        for (chart, inside) in [
+            ("1W", "1D"),
+            ("1M", "1D"),
+            ("3D", "4h"),
+            ("1D", "1h"),
+            ("4h", "30m"),
+            ("1h", "10m"),
+            ("2h", "10m"),
+            ("30", "5m"),
+            ("15", "2m"),
+            ("10", "1m"),
+            ("5", "30s"),
+            ("1", "10s"),
+            ("30S", "5s"),
+        ] {
+            assert_eq!(ltf(chart).as_deref(), Some(inside), "{chart}");
+        }
+        assert_eq!(ltf("1S"), None);
+    }
+
+    /// The bar magnifier: a bracket whose stop and limit both lie inside a
+    /// bar exits where the lower-timeframe bars reach first, not where the
+    /// open → high → low → close guess says.
+    #[test]
+    fn intrabar_paths_decide_which_exit_fills() {
+        let bars = [
+            bar(0, 100.0, 100.0, 100.0, 100.0),
+            bar(1, 100.0, 100.0, 100.0, 100.0),
+            // Open as close to the high as the low: the guess goes up first.
+            bar(2, 100.0, 106.0, 94.0, 100.0),
+        ];
+        let exit = |magnified: bool| {
+            let mut b = Broker::new(Props::default());
+            for (i, x) in bars.iter().enumerate() {
+                if i == 2 && magnified {
+                    // It fell to 94 first, then rallied to 106.
+                    let inside = [bar(20, 100.0, 100.5, 94.0, 95.0), bar(21, 95.0, 106.0, 95.0, 100.0)];
+                    b.open_bar_on(i, x, &Broker::intrabar_path(&inside));
+                } else {
+                    b.open_bar(i, x);
+                }
+                if i == 0 {
+                    b.submit(Order::market("L", OrderKind::Entry, true));
+                }
+                if i == 1 {
+                    let mut x = Order::market("X", OrderKind::Exit, false);
+                    x.from_entry = "L".into();
+                    x.stop = Some(95.0);
+                    x.limit = Some(105.0);
+                    b.submit(x);
+                }
+                b.close_bar(x);
+            }
+            b.trades.first().map(|t| t.exit_price)
+        };
+        assert_eq!(exit(false), Some(105.0), "the guess: the high first");
+        assert_eq!(exit(true), Some(95.0), "the lower timeframe: the low first");
+    }
+
+    /// Market orders of one OCA group that fill at the same price (the
+    /// open, or the close with process_orders_on_close): the first fills,
+    /// the rest are cancelled (or reduced), as on TradingView (issue #51).
+    #[test]
+    fn oca_holds_among_orders_filling_together() {
+        let bars: Vec<Bar> = (0..3).map(|i| bar(i, 10.0, 10.0, 10.0, 10.0)).collect();
+        let pair = |b: &mut Broker, kind: OcaType| {
+            for id in ["A", "B"] {
+                let mut o = Order::market(id, OrderKind::Order, true);
+                o.qty = Some(1.0);
+                o.oca_name = "one".into();
+                o.oca_type = kind;
+                b.submit(o);
+            }
+        };
+        for close in [false, true] {
+            let props = Props {
+                process_orders_on_close: close,
+                ..Props::default()
+            };
+            let b = run(&bars, props.clone(), |i, b| {
+                if i == 0 {
+                    pair(b, OcaType::Cancel);
+                }
+            });
+            assert_eq!(b.position_size(), 1.0, "cancel, on close {close}");
+            assert!(b.pending.is_empty());
+            // Reduce: the second loses what the first filled (1 of 1).
+            let b = run(&bars, props.clone(), |i, b| {
+                if i == 0 {
+                    pair(b, OcaType::Reduce);
+                }
+            });
+            assert_eq!(b.position_size(), 1.0, "reduce, on close {close}");
+            // No group: both fill.
+            let b = run(&bars, props, |i, b| {
+                if i == 0 {
+                    pair(b, OcaType::None);
+                }
+            });
+            assert_eq!(b.position_size(), 2.0, "no group, on close {close}");
+        }
     }
 
     #[test]

@@ -1,6 +1,8 @@
 # OpenTern 포크 변경 기록
 
-이 포크의 `main`은 [공식 v0.3.17](https://github.com/ahaan-shah/opentern/releases/tag/v0.3.17)을 기준으로 한다. [기존 로컬 수정 14개의 통합](https://github.com/mayakori/opentern/commit/4c4400b)과 [그리기 우클릭 취소](https://github.com/mayakori/opentern/commit/de667f4)를 포함한다. 이후 Windows 알림의 발동 종목 전환, 시간봉 Space 확정, 새 탭 기본 지표 템플릿과 발동선 Breathing을 추가했다. 기반 커밋 `d148742`에는 실시간 차트 시세 덮어쓰기 방지, Yahoo 확장장 분봉 복구, 미국 주식·ETF 워치리스트의 전 거래일 종가 기준 등락률 수정이 포함돼 있다.
+이 포크의 기준은 [공식 v0.3.18](https://github.com/ahaan-shah/opentern/releases/tag/v0.3.18)이다. 릴리스 태그의 커밋은 `e549ae5`이며 태그 이후의 공식 개발 커밋은 포함하지 않았다.
+
+이번 병합에는 이전 포크 `main` 이후의 [Yahoo 확장장 알림 시세](https://github.com/mayakori/opentern/commit/1a10e25), [발동선 호버 해제](https://github.com/mayakori/opentern/commit/9696957), [직전 마감봉의 돌파 확인](https://github.com/mayakori/opentern/commit/1a2528d)이 모두 포함된다. 공식 #46의 차트 시세 보호와 포크의 시각·순서 검사는 함께 적용한다. 새 알림음 설정과 Windows 로컬 음원은 하나의 재생 경로를 사용한다.
 
 - [기능별 변경과 다음 버전 이식 절차](docs/downstream/README.ko.md)
 - [발동선·가격표의 호버 해제](docs/downstream/README.ko.md#발동선-호버-해제)

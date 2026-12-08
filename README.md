@@ -207,7 +207,7 @@ What the script does on each platform:
 - **macOS:** installs `Opentern.app` (universal, Apple Silicon + Intel) into `/Applications`.
 
 The script checks every download against the release's `SHA256SUMS`. To pin a
-version, set `OPENTERN_VERSION=0.3.17`.
+version, set `OPENTERN_VERSION=0.3.18`.
 
 Or download `Opentern-macos-universal.dmg` from the
 [latest release](https://github.com/ahaan-shah/opentern/releases/latest), open it
@@ -317,6 +317,10 @@ The Fed funds rate comes from the New York Fed (`markets.newyorkfed.org`), only
 while it's on a chart, in a watchlist or in an alert, a few times a day.
 The market overview, while it's open, also fetches the S&P 500 and NIFTY 500
 member lists (weekly).
+Sending your setup to another computer (Settings → Export and import) stays on
+your local network and is encrypted. Opentern listens for nearby devices only
+after you've paired one, answers only devices you've trusted, and Import →
+**Findable by trusted devices** turns that off.
 API keys are kept in your system's keychain, never in a file.
 
 | | Linux | macOS | Windows |

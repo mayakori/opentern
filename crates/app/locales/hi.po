@@ -23,6 +23,12 @@ msgstr "\"{0}\" ईमेल पता नहीं है।"
 msgid "% of equity"
 msgstr "इक्विटी का %"
 
+msgid "%-d %b %H:%M"
+msgstr ""
+
+msgid "%-d %b %Y"
+msgstr ""
+
 msgid "%B %Y"
 msgstr ""
 
@@ -280,6 +286,9 @@ msgstr "ऊपर"
 msgid "Absolute"
 msgstr "निरपेक्ष"
 
+msgid "Accept and restart"
+msgstr "स्वीकार करें और फिर से शुरू करें"
+
 msgid "Access token"
 msgstr "एक्सेस टोकन"
 
@@ -393,6 +402,9 @@ msgstr "एजेंट"
 msgid "Agent panel"
 msgstr "एजेंट पैनल"
 
+msgid "Alarm"
+msgstr "अलार्म"
+
 msgid "Alert"
 msgstr "अलर्ट"
 
@@ -401,6 +413,9 @@ msgstr "अलर्ट रेखाएँ"
 
 msgid "Alert or line from the price scale"
 msgstr "प्राइस स्केल से अलर्ट या रेखा"
+
+msgid "Alert sounds of their own"
+msgstr "अलर्ट की अपनी ध्वनियाँ"
 
 msgid "Alerts"
 msgstr "अलर्ट"
@@ -433,8 +448,14 @@ msgstr "सभी बार"
 msgid "All caught up"
 msgstr "सब देख लिया"
 
+msgid "All exchanges"
+msgstr "सभी एक्सचेंज"
+
 msgid "All sectors (Esc)"
 msgstr "सभी सेक्टर (Esc)"
+
+msgid "All types"
+msgstr "सभी प्रकार"
 
 msgid "Allow"
 msgstr "अनुमति दें"
@@ -701,6 +722,9 @@ msgstr ""
 msgid "BOP"
 msgstr ""
 
+msgid "Back"
+msgstr "वापस"
+
 msgid "Back to alerts"
 msgstr "अलर्ट पर वापस"
 
@@ -761,6 +785,12 @@ msgstr "बार बदलाव के मान"
 msgid "Bar color"
 msgstr "बार का रंग"
 
+msgid "Bar magnifier"
+msgstr "बार मैग्निफ़ायर"
+
+msgid "Bar magnifier for strategies"
+msgstr "रणनीतियों के लिए बार मैग्निफ़ायर"
+
 msgid "Bar replay"
 msgstr "बार रीप्ले"
 
@@ -796,6 +826,9 @@ msgstr "आधार MA प्रकार"
 
 msgid "Bayesian"
 msgstr "बेज़ियन"
+
+msgid "Beep"
+msgstr "बीप"
 
 msgid "Begin"
 msgstr "शुरू करें"
@@ -860,6 +893,9 @@ msgstr "बुक"
 
 msgid "Borders"
 msgstr "किनारे"
+
+msgid "Bot token"
+msgstr "बॉट टोकन"
 
 msgid "Bought"
 msgstr "खरीदा"
@@ -1153,6 +1189,9 @@ msgstr "चार्ट अपनी अलग विंडो में"
 msgid "Charts, scripts and backtests. All on your own machine."
 msgstr "चार्ट, स्क्रिप्ट और बैकटेस्ट। सब आपकी अपनी मशीन पर।"
 
+msgid "Chat id"
+msgstr "चैट आईडी"
+
 msgid "Chats"
 msgstr "चैट"
 
@@ -1164,6 +1203,9 @@ msgstr "अपडेट जाँचें"
 
 msgid "Check for updates when Opentern starts"
 msgstr "Opentern शुरू होने पर अपडेट जाँचें"
+
+msgid "Check that both screens show this code."
+msgstr "जाँचें कि दोनों स्क्रीन पर यही कोड है।"
 
 #, message
 msgid "Check {0}"
@@ -1191,8 +1233,14 @@ msgstr "बदल% आज"
 msgid "Children's Day"
 msgstr "बाल दिवस"
 
+msgid "Chime"
+msgstr "घंटी"
+
 msgid "Choose a Fib's levels with Levels on its bar, and save any drawing's style as a template."
 msgstr "Fib की पट्टी पर स्तर से उसके स्तर चुनें, और किसी भी ड्रॉइंग की शैली को टेम्पलेट के रूप में सहेजें।"
+
+msgid "Choose a device"
+msgstr "डिवाइस चुनें"
 
 msgid "Choose a scripts folder"
 msgstr "स्क्रिप्ट फ़ोल्डर चुनें"
@@ -1248,6 +1296,9 @@ msgstr "कैश साफ़ करें"
 msgid "Clear everything?"
 msgstr "सब साफ़ करें?"
 
+msgid "Clear filters"
+msgstr "फ़िल्टर हटाएँ"
+
 msgid "Clear history"
 msgstr "इतिहास साफ़ करें"
 
@@ -1299,6 +1350,9 @@ msgstr "केवल बंद बार"
 #, message
 msgid "Closed {0}."
 msgstr "{0} बंद किया।"
+
+msgid "Closer to TradingView"
+msgstr "TradingView के और क़रीब"
 
 msgid "Closes {0}"
 msgstr "{0} पर बंद"
@@ -1394,8 +1448,14 @@ msgstr "जुड़ रहा है"
 msgid "Connecting directly until it's back. Check that it's running, or set a proxy in Settings → Data providers."
 msgstr "उसके लौटने तक सीधे जुड़ रहे हैं। देखें कि वह चल रहा है, या सेटिंग्स → डेटा प्रदाता में प्रॉक्सी डालें।"
 
+msgid "Connecting to {name}"
+msgstr "{name} से जुड़ रहा है"
+
 msgid "Connection dropped, trying again"
 msgstr "कनेक्शन टूट गया, फिर से कोशिश हो रही है"
+
+msgid "Connection refused"
+msgstr "कनेक्शन अस्वीकार हुआ"
 
 msgid "Connors RSI"
 msgstr "कॉनर्स RSI"
@@ -1461,6 +1521,13 @@ msgstr "अभी अपडेट नहीं जाँच सके। बा�
 msgid "Couldn't check. Make sure you are connected to the internet."
 msgstr "जाँच नहीं हो सकी। इंटरनेट कनेक्शन देखें।"
 
+msgid "Couldn't connect"
+msgstr "कनेक्ट नहीं हो सका"
+
+#, message
+msgid "Couldn't connect to {name}. Check that both are on the same network, then try again."
+msgstr "{name} से नहीं जुड़ सका। जाँचें कि दोनों एक ही नेटवर्क पर हैं, फिर दोबारा कोशिश करें।"
+
 #, message
 msgid "Couldn't connect. Check your internet connection."
 msgstr "कनेक्ट नहीं हो सका। अपना इंटरनेट कनेक्शन जाँचें।"
@@ -1501,6 +1568,10 @@ msgid "Couldn't make the folder: {e}"
 msgstr "फ़ोल्डर नहीं बन सका: {e}"
 
 #, message
+msgid "Couldn't make this device's key."
+msgstr "इस डिवाइस की कुंजी नहीं बन सकी।"
+
+#, message
 msgid "Couldn't move it: {e}"
 msgstr "स्थानांतरित नहीं हो सका: {e}"
 
@@ -1511,6 +1582,13 @@ msgstr "क्लिपबोर्ड नहीं खुल सका: {e}"
 #, message
 msgid "Couldn't paste it: {e}"
 msgstr "पेस्ट नहीं हो सका: {e}"
+
+msgid "Couldn't play the sound"
+msgstr "आवाज़ नहीं चल सकी"
+
+#, message
+msgid "Couldn't play the sound: {e}"
+msgstr "आवाज़ नहीं चल सकी: {e}"
 
 #, message
 msgid "Couldn't reach Yahoo."
@@ -1566,6 +1644,9 @@ msgstr "कीचेन में नहीं सहेजा जा सका:
 msgid "Couldn't save: {e}"
 msgstr "सहेजा नहीं जा सका: {e}"
 
+msgid "Couldn't send"
+msgstr "भेजा नहीं जा सका"
+
 #, message
 msgid "Couldn't set Opentern to start at login: {e}"
 msgstr "लॉगिन पर Opentern शुरू होना सेट नहीं हो सका: {e}"
@@ -1587,6 +1668,9 @@ msgstr "अपडेट नहीं हो सका: {0}। फिर से �
 #, message
 msgid "Couldn't update: {e}"
 msgstr "अपडेट नहीं हो सका: {e}"
+
+msgid "Couldn't use the local network."
+msgstr "लोकल नेटवर्क का उपयोग नहीं हो सका।"
 
 msgid "Count in the index"
 msgstr "सूचकांक में गिनें"
@@ -1733,6 +1817,9 @@ msgstr "दिस"
 msgid "December"
 msgstr "दिसंबर"
 
+msgid "Decline"
+msgstr "अस्वीकार करें"
+
 msgid "Declined"
 msgstr "अस्वीकृत"
 
@@ -1741,6 +1828,9 @@ msgstr "गहरी परतें, बारीक किनारे, ता
 
 msgid "Default"
 msgstr "डिफ़ॉल्ट"
+
+msgid "Default ({0})"
+msgstr "डिफ़ॉल्ट ({0})"
 
 msgid "Default for new tabs"
 msgstr "नए टैब के लिए डिफ़ॉल्ट"
@@ -2319,8 +2409,11 @@ msgstr "भराव"
 msgid "Fill in every field first."
 msgstr "पहले सभी फ़ील्ड भरें।"
 
-msgid "Fill in the SMTP server, your address and where to send, or turn email off."
-msgstr "SMTP सर्वर, अपना पता और प्राप्तकर्ता भरें, या ईमेल बंद करें।"
+msgid "Fill in the SMTP server, your address and where to send."
+msgstr "SMTP सर्वर, अपना पता और कहाँ भेजना है, भरें।"
+
+msgid "Fill on real prices"
+msgstr "असली कीमतों पर भरें"
 
 msgid "Fill orders on bar close"
 msgstr "बार बंद होने पर ऑर्डर भरें"
@@ -2328,12 +2421,21 @@ msgstr "बार बंद होने पर ऑर्डर भरें"
 msgid "Fills"
 msgstr "भराव"
 
+msgid "Fills orders on past bars along the smaller bars inside them, as TradingView's bar magnifier does"
+msgstr "पिछली बार पर ऑर्डर उनके अंदर की छोटी बार के हिसाब से भरता है, जैसे TradingView का बार मैग्निफ़ायर"
+
 msgid "Filter"
 msgstr "फ़िल्टर"
+
+msgid "Filters in symbol search"
+msgstr "सिंबल खोज में फ़िल्टर"
 
 #, message
 msgid "Find files: {0}"
 msgstr "फ़ाइलें खोजें: {0}"
+
+msgid "Findable by trusted devices"
+msgstr "भरोसेमंद डिवाइस इसे ढूँढ सकें"
 
 msgid "First trade"
 msgstr "पहला ट्रेड"
@@ -2376,6 +2478,9 @@ msgstr "पूर्वानुमान और माप टूल"
 
 msgid "Forex"
 msgstr "फ़ॉरेक्स"
+
+msgid "Forget"
+msgstr "भूल जाएँ"
 
 msgid "Forward one bar"
 msgstr "एक बार आगे"
@@ -2466,6 +2571,9 @@ msgstr "ज्यामितीय आकृतियाँ"
 msgid "Get an alert when a price moves by a percentage within a few bars, or set one alert on every symbol in a watchlist. Pick Change in % or Every symbol in."
 msgstr "कुछ बार में कीमत एक प्रतिशत हिलने पर अलर्ट पाएँ, या वॉचलिस्ट के हर सिंबल पर एक ही अलर्ट लगाएँ। % में बदलाव चुनें, या सिंबल में कोई वॉचलिस्ट।"
 
+msgid "Getting your data ready"
+msgstr "आपका डेटा तैयार हो रहा है"
+
 msgid "GitHub couldn't be reached. Check your connection and try again."
 msgstr "GitHub से संपर्क नहीं हो सका। अपना कनेक्शन जाँचें और फिर से कोशिश करें।"
 
@@ -2525,6 +2633,9 @@ msgstr ""
 
 msgid "Hangul Proclamation Day"
 msgstr "हंगुल दिवस"
+
+msgid "Harp"
+msgstr "हार्प"
 
 msgid "Head"
 msgstr "हेड"
@@ -2633,6 +2744,9 @@ msgstr "क्षैतिज टूलबार"
 
 msgid "Horz grid lines"
 msgstr "क्षैतिज ग्रिड"
+
+msgid "Host not found"
+msgstr "होस्ट नहीं मिला"
 
 msgid "Hotlists"
 msgstr "हॉटलिस्ट"
@@ -2869,8 +2983,8 @@ msgstr "कागी"
 msgid "Keep checking alerts"
 msgstr "अलर्ट जाँचते रहें"
 
-msgid "Keep checking, even after a restart"
-msgstr "जाँचते रहें, रीस्टार्ट के बाद भी"
+msgid "Keep checking, even after your computer restarts"
+msgstr "कंप्यूटर रीस्टार्ट होने के बाद भी जाँचते रहें"
 
 msgid "Keep text"
 msgstr "टेक्स्ट रखें"
@@ -3216,6 +3330,9 @@ msgstr "{0} देखा"
 msgid "Looked up indicators"
 msgstr "इंडिकेटर खोजे"
 
+msgid "Looking for nearby devices"
+msgstr "पास के डिवाइस ढूँढ रहा है"
+
 msgid "Looking for your other device"
 msgstr "आपका दूसरा डिवाइस खोज रहे हैं"
 
@@ -3389,6 +3506,9 @@ msgstr "शॉर्ट पोज़िशन का मार्जिन"
 
 msgid "Margin in use {0}{unit} · Buying power {1}{unit}"
 msgstr "इस्तेमाल मार्जिन {0}{unit} · क्रय शक्ति {1}{unit}"
+
+msgid "Marimba"
+msgstr "मारिम्बा"
 
 msgid "Marine Day"
 msgstr "समुद्र दिवस"
@@ -3701,6 +3821,9 @@ msgstr "गुणक 3"
 msgid "Municipal Corporation Elections (Maharashtra)"
 msgstr "नगर निगम चुनाव (महाराष्ट्र)"
 
+msgid "Mute"
+msgstr "म्यूट करें"
+
 msgid "My plan includes SIP"
 msgstr "मेरे प्लान में SIP है"
 
@@ -3776,6 +3899,9 @@ msgstr "नया खाता"
 
 msgid "New chat"
 msgstr "नई चैट"
+
+msgid "New device? On it, open Export and import → Import → Receive."
+msgstr "नया डिवाइस? उस पर निर्यात और आयात → आयात → प्राप्त करें खोलें।"
 
 msgid "New folder"
 msgstr "नया फ़ोल्डर"
@@ -3890,6 +4016,9 @@ msgstr "अभी कोई सूचकांक नहीं"
 msgid "No lists match"
 msgstr "कोई सूची मेल नहीं खाती"
 
+msgid "No longer visible"
+msgstr "अब दिखाई नहीं दे रहा"
+
 msgid "No matches"
 msgstr "कोई मेल नहीं"
 
@@ -3936,6 +4065,9 @@ msgstr "अभी कोई स्क्रिप्ट नहीं। शु�
 
 msgid "No section"
 msgstr "कोई सेक्शन नहीं"
+
+msgid "No sound player found"
+msgstr "कोई साउंड प्लेयर नहीं मिला"
 
 msgid "No strategy on the chart"
 msgstr "चार्ट पर कोई स्ट्रैटेजी नहीं"
@@ -3985,6 +4117,9 @@ msgstr "अभी पर्याप्त हफ़्तों का इत�
 
 msgid "Not installed"
 msgstr "इंस्टॉल नहीं"
+
+msgid "Not set up"
+msgstr "सेट नहीं है"
 
 msgid "Not yet tried with a real account. Compare its prices with another source before relying on them."
 msgstr "अभी असली खाते से नहीं जाँचा गया। भरोसा करने से पहले भाव दूसरे स्रोत से मिलाएँ।"
@@ -4106,6 +4241,9 @@ msgstr "चालू"
 msgid "On Balance Volume"
 msgstr "ऑन बैलेंस वॉल्यूम"
 
+msgid "On a Heikin Ashi chart, fills orders at the real prices, not the chart's"
+msgstr "हाइकिन आशी चार्ट पर ऑर्डर चार्ट की नहीं, असली कीमतों पर भरता है"
+
 msgid "On a network that blocks market data, add a proxy in Settings → Data providers, or Opentern uses your computer's. A red notice shows if it stops answering."
 msgstr "अगर आपका नेटवर्क मार्केट डेटा रोकता है, तो सेटिंग्स → डेटा प्रदाता में प्रॉक्सी डालें, या Opentern आपके कंप्यूटर का प्रॉक्सी इस्तेमाल करेगा। उसके जवाब न देने पर लाल सूचना दिखती है।"
 
@@ -4115,8 +4253,14 @@ msgstr "चार्ट पर"
 msgid "On the line"
 msgstr "रेखा पर"
 
+msgid "On your other device, open Export and import → Send to another device."
+msgstr "अपने दूसरे डिवाइस पर निर्यात और आयात → दूसरे डिवाइस पर भेजें खोलें।"
+
 msgid "OnBalanceVolume"
 msgstr "ऑन बैलेंस वॉल्यूम"
+
+msgid "Once"
+msgstr "एक बार"
 
 msgid "Once per bar"
 msgstr "प्रति बार एक बार"
@@ -4362,6 +4506,12 @@ msgstr ""
 msgid "Paid between longs and shorts at the countdown's end. Positive: longs pay shorts."
 msgstr "उलटी गिनती के अंत में लॉन्ग और शॉर्ट के बीच भुगतान। धनात्मक: लॉन्ग शॉर्ट को देते हैं।"
 
+msgid "Pair"
+msgstr "जोड़ें"
+
+msgid "Pair with {name}?"
+msgstr "{name} से जोड़ें?"
+
 msgid "Paper Trading"
 msgstr "पेपर ट्रेडिंग"
 
@@ -4409,11 +4559,11 @@ msgstr "चित्र पेस्ट करें"
 msgid "Paste it anywhere."
 msgstr "कहीं भी पेस्ट करें।"
 
-msgid "Paste the email password (an app password), or turn email off."
-msgstr "ईमेल पासवर्ड (ऐप पासवर्ड) पेस्ट करें, या ईमेल बंद करें।"
+msgid "Paste the email password (an app password)."
+msgstr "ईमेल पासवर्ड पेस्ट करें (एक ऐप पासवर्ड)।"
 
-msgid "Paste your Telegram bot token, or turn Telegram off."
-msgstr "Telegram बॉट टोकन पेस्ट करें, या Telegram बंद करें।"
+msgid "Paste your Telegram bot token."
+msgstr "अपने Telegram बॉट का टोकन पेस्ट करें।"
 
 #, message
 msgid "Pasted {dest}."
@@ -4479,15 +4629,24 @@ msgstr "प्रदर्शन"
 msgid "Periods"
 msgstr "अवधियाँ"
 
+msgid "Perpetual"
+msgstr "परपेचुअल"
+
 msgid "Pick a date"
 msgstr "तारीख चुनें"
 
 msgid "Pick a symbol"
 msgstr "सिंबल चुनें"
 
+msgid "Pick a tone, how many times it plays and how loud in Settings → Notifications. It works even with notifications off, and closing the alert's card stops it."
+msgstr "सेटिंग्स → सूचनाएँ में एक टोन चुनें, वह कितनी बार बजे और कितनी तेज़। यह सूचनाएँ बंद होने पर भी बजती है, और अलर्ट का कार्ड बंद करने से रुक जाती है।"
+
 #, message
 msgid "Pick at least one input to optimize."
 msgstr "ऑप्टिमाइज़ के लिए कम से कम एक इनपुट चुनें।"
+
+msgid "Pick exchanges, and Spot or Perpetual for coins, beside the tabs. Search remembers them for next time."
+msgstr "टैब के पास एक्सचेंज चुनें, और कॉइन के लिए स्पॉट या परपेचुअल। खोज अगली बार के लिए इन्हें याद रखती है।"
 
 msgid "Pick the markets to follow"
 msgstr "जिन बाज़ारों पर नज़र रखनी है, चुनें"
@@ -4501,6 +4660,9 @@ msgstr "अपना एजेंट चुनें"
 msgid "Pick your first chart"
 msgstr "अपना पहला चार्ट चुनें"
 
+msgid "Pine functions in loops, one-cancels-the-other orders and Heikin Ashi fills match TradingView, and alerts no longer fire on a late price."
+msgstr "लूप में Pine फ़ंक्शन, एक-दूसरे को रद्द करने वाले ऑर्डर और हाइकिन आशी पर फ़िल TradingView से मेल खाते हैं, और अलर्ट अब देर से आई कीमत पर नहीं बजते।"
+
 msgid "Pine inputs as on TradingView"
 msgstr "TradingView जैसे Pine इनपुट"
 
@@ -4509,6 +4671,9 @@ msgstr "TradingView जैसे Pine प्लॉट"
 
 msgid "Pine, Luau and JavaScript scripts stay sealed inside Opentern. They are safer alternatives."
 msgstr "Pine, Luau और JavaScript स्क्रिप्ट Opentern के भीतर सीमित रहती हैं। ये ज़्यादा सुरक्षित विकल्प हैं।"
+
+msgid "Ping"
+msgstr "पिंग"
 
 msgid "Pink"
 msgstr "गुलाबी"
@@ -5017,6 +5182,9 @@ msgstr "रेन्को"
 msgid "Reopen closed workspace"
 msgstr "बंद वर्कस्पेस फिर खोलें"
 
+msgid "Repeat"
+msgstr "दोहराएँ"
+
 msgid "Replace"
 msgstr "बदलें"
 
@@ -5080,6 +5248,9 @@ msgstr "वृद्ध सम्मान दिवस"
 
 msgid "Restart Opentern"
 msgstr "Opentern रीस्टार्ट करें"
+
+msgid "Restarting"
+msgstr "फिर से शुरू हो रहा है"
 
 msgid "Restore factory defaults"
 msgstr "फ़ैक्टरी डिफ़ॉल्ट लौटाएँ"
@@ -5302,6 +5473,9 @@ msgstr "{file} सहेजी गई।"
 msgid "Saved."
 msgstr "सहेजा गया।"
 
+msgid "Saving a backup"
+msgstr "बैकअप सहेजा जा रहा है"
+
 msgid "Scale and more"
 msgstr "स्केल और अन्य"
 
@@ -5401,6 +5575,9 @@ msgstr "सेकंड"
 msgid "Secret key"
 msgstr "गुप्त कुंजी"
 
+msgid "Secure connection failed"
+msgstr "सुरक्षित कनेक्शन विफल"
+
 msgid "See your price alerts as lines on the chart and drag one to move its alert. Turn them on in Chart settings → Scales and lines."
 msgstr "अपने प्राइस अलर्ट चार्ट पर लाइनों के रूप में देखें और किसी लाइन को खींचकर उसका अलर्ट हिलाएँ। चार्ट सेटिंग्स → स्केल और लाइनें में चालू करें।"
 
@@ -5431,20 +5608,35 @@ msgstr "भेजें"
 msgid "Send a test email"
 msgstr "परीक्षण ईमेल भेजें"
 
+msgid "Send a test message"
+msgstr "टेस्ट संदेश भेजें"
+
 msgid "Send to"
 msgstr "प्राप्तकर्ता"
+
+msgid "Send to a nearby device"
+msgstr "पास के डिवाइस पर भेजें"
 
 msgid "Send to another device"
 msgstr "दूसरे डिवाइस पर भेजें"
 
+msgid "Sending"
+msgstr "भेजा जा रहा है"
+
+msgid "Sending to {name}"
+msgstr "{name} को भेज रहा है"
+
 msgid "Sending to {peer}"
 msgstr "{peer} को भेज रहे हैं"
 
-msgid "Sending…"
-msgstr "भेज रहे हैं…"
+msgid "Sent to {name}"
+msgstr "{name} को भेजा गया"
 
 msgid "Sent to {peer}"
 msgstr "{peer} को भेजा गया"
+
+msgid "Sent. Check Telegram."
+msgstr "भेज दिया। Telegram देखें।"
 
 msgid "Sent. Check your inbox."
 msgstr "भेजा गया। अपना इनबॉक्स देखें।"
@@ -5464,11 +5656,26 @@ msgstr "सत्र"
 msgid "Session Volume Profile"
 msgstr "सत्र वॉल्यूम प्रोफ़ाइल"
 
+msgid "Set up Telegram in Settings → Notifications first."
+msgstr "पहले सेटिंग्स → सूचनाएँ में Telegram सेट करें।"
+
+msgid "Set up Telegram in Settings → Notifications."
+msgstr "सेटिंग्स → सूचनाएँ में Telegram सेट करें।"
+
+msgid "Set up email in Settings → Notifications first."
+msgstr "पहले सेटिंग्स → सूचनाएँ में ईमेल सेट करें।"
+
+msgid "Set up email in Settings → Notifications."
+msgstr "सेटिंग्स → सूचनाएँ में ईमेल सेट करें।"
+
 msgid "Settings"
 msgstr "सेटिंग्स"
 
 msgid "Settings → Drawings sets how new drawings look. Right-click the chart for a quick menu."
 msgstr "सेटिंग्स → ड्रॉइंग्स तय करती है कि नई ड्रॉइंग्स कैसी दिखें। जल्दी के मेन्यू के लिए चार्ट पर राइट-क्लिक करें।"
+
+msgid "Settings → Export and import shows the Opentern apps near you. Pair once, then click one to send your workspace, no code needed."
+msgstr "सेटिंग्स → निर्यात और आयात आपके पास के Opentern ऐप दिखाता है। एक बार जोड़ें, फिर अपना वर्कस्पेस भेजने के लिए किसी एक पर क्लिक करें, कोड की ज़रूरत नहीं।"
 
 msgid "Settings → Export and import → Import → Receive"
 msgstr "सेटिंग्स → निर्यात और आयात → आयात → प्राप्त करें"
@@ -5741,6 +5948,9 @@ msgstr "स्प्लिट या बोनस"
 
 msgid "Sports Day"
 msgstr "खेल दिवस"
+
+msgid "Spot"
+msgstr "स्पॉट"
 
 msgid "Spread {0}"
 msgstr "स्प्रेड {0}"
@@ -6057,12 +6267,6 @@ msgstr "टीथ ऑफ़सेट"
 msgid "Telegram"
 msgstr ""
 
-msgid "Telegram bot token"
-msgstr "Telegram बॉट टोकन"
-
-msgid "Telegram chat id"
-msgstr "Telegram चैट आईडी"
-
 msgid "Template"
 msgstr "टेम्पलेट"
 
@@ -6341,6 +6545,9 @@ msgstr "समय"
 msgid "Time Weighted Average Price"
 msgstr "समय भारित औसत भाव"
 
+msgid "Timed out"
+msgstr "समय समाप्त"
+
 msgid "Timeframe"
 msgstr "टाइमफ़्रेम"
 
@@ -6367,6 +6574,9 @@ msgstr "टोक्यो"
 
 msgid "Tomorrow"
 msgstr "कल"
+
+msgid "Tone"
+msgstr "टोन"
 
 msgid "Too many wrong codes. Start again."
 msgstr "बहुत अधिक गलत कोड। फिर से शुरू करें।"
@@ -6485,6 +6695,18 @@ msgstr "ट्रू रेंज"
 msgid "True Strength Index"
 msgstr "ट्रू स्ट्रेंथ इंडेक्स"
 
+msgid "Trust"
+msgstr "भरोसा करें"
+
+msgid "Trust {peer}?"
+msgstr "{peer} पर भरोसा करें?"
+
+msgid "Trusted devices on this network can send to this one while Opentern is open. Nothing else can see it."
+msgstr "इस नेटवर्क पर भरोसेमंद डिवाइस, Opentern खुला रहने तक, इस पर भेज सकते हैं। और कोई इसे नहीं देख सकता।"
+
+msgid "Trusted {when}"
+msgstr "{when} से भरोसेमंद"
+
 msgid "Try again"
 msgstr "फिर कोशिश करें"
 
@@ -6493,6 +6715,9 @@ msgstr "मंगल"
 
 msgid "Tuesday"
 msgstr "मंगलवार"
+
+msgid "Turn on Bar magnifier in a strategy's Properties and its stops and limits fill along the smaller bars inside each bar, as on TradingView."
+msgstr "किसी रणनीति के गुण में बार मैग्निफ़ायर चालू करें, और उसके स्टॉप और लिमिट हर बार के अंदर के छोटे बार के साथ भरते हैं, जैसे TradingView पर।"
 
 msgid "Turn on to trade from the ladder (paper only)"
 msgstr "लैडर से ट्रेड करने के लिए चालू करें (सिर्फ़ पेपर)"
@@ -6541,6 +6766,9 @@ msgstr "केंद्रीय बजट सत्र"
 
 msgid "Unrealized"
 msgstr "अप्राप्त"
+
+msgid "Until I stop it"
+msgstr "जब तक मैं रोकूँ नहीं"
 
 msgid "Untitled"
 msgstr "शीर्षकहीन"
@@ -6655,6 +6883,9 @@ msgstr "एक्सपोनेंशियल MA इस्तेमाल क�
 msgid "Use Google's Antigravity CLI beside Claude and Codex. It runs your own agy with your own sign-in, sees the chart and uses the same tools."
 msgstr "Claude और Codex के साथ Google का Antigravity CLI इस्तेमाल करें। यह आपके अपने साइन-इन से आपका अपना agy चलाता है, चार्ट देखता है और वही टूल इस्तेमाल करता है।"
 
+msgid "Use an OTP instead"
+msgstr "इसके बजाय OTP इस्तेमाल करें"
+
 msgid "Use an address like socks5://127.0.0.1:7890 or http://127.0.0.1:7890"
 msgstr "socks5://127.0.0.1:7890 या http://127.0.0.1:7890 जैसा पता लिखें"
 
@@ -6758,6 +6989,9 @@ msgstr "अंतरालों पर दृश्यता"
 msgid "Visible Average Price"
 msgstr "दृश्य औसत भाव"
 
+msgid "Visible as {0}"
+msgstr "{0} के रूप में दिख रहा है"
+
 msgid "Vol {0}"
 msgstr "वॉल्यूम {0}"
 
@@ -6811,6 +7045,15 @@ msgstr "दूसरे डिवाइस की प्रतीक्षा"
 
 msgid "Waiting for your answer"
 msgstr "आपके उत्तर की प्रतीक्षा"
+
+msgid "Waiting for {name}"
+msgstr "{name} की प्रतीक्षा"
+
+msgid "Waiting for {name} to accept"
+msgstr "{name} के स्वीकार करने की प्रतीक्षा"
+
+msgid "Waiting for {peer}"
+msgstr "{peer} की प्रतीक्षा"
 
 msgid "Waiting to buy"
 msgstr "खरीदने का इंतज़ार"
@@ -6900,6 +7143,9 @@ msgstr "नया क्या है"
 msgid "When Opentern is closed"
 msgstr "जब Opentern बंद हो"
 
+msgid "When a webhook, Telegram message or email doesn't go through, the alert's row says why until it works again."
+msgstr "जब कोई वेबहुक, Telegram संदेश या ईमेल नहीं पहुँचता, तो अलर्ट की पंक्ति बताती है क्यों, जब तक वह फिर से काम न करे।"
+
 msgid "When it's"
 msgstr "जब यह"
 
@@ -6911,6 +7157,9 @@ msgstr "ड्रॉइंग टेम्पलेट सहेजते सम
 
 msgid "Whit Monday"
 msgstr "व्हिट सोमवार"
+
+msgid "Why an alert didn't arrive"
+msgstr "अलर्ट क्यों नहीं पहुँचा"
 
 msgid "Wick"
 msgstr "बत्ती"
@@ -7491,6 +7740,13 @@ msgstr "{left} बाकी"
 msgid "{m}-minute limit"
 msgstr "{m}-मिनट की सीमा"
 
+msgid "{name} declined"
+msgstr "{name} ने अस्वीकार किया"
+
+#, message
+msgid "{name} didn't trust this device."
+msgstr "{name} ने इस डिवाइस पर भरोसा नहीं किया।"
+
 #, message
 msgid "{name} isn't signed in. Run {cmd} in a terminal once to sign in, then try again."
 msgstr "{name} में साइन इन नहीं है। साइन इन के लिए टर्मिनल में एक बार {cmd} चलाएँ, फिर कोशिश करें।"
@@ -7520,6 +7776,9 @@ msgstr "{n} दिन"
 msgid "{n} drawings"
 msgstr "{n} ड्रॉइंग"
 
+msgid "{n} exchanges"
+msgstr "{n} एक्सचेंज"
+
 msgid "{n} hours"
 msgstr "{n} घंटे"
 
@@ -7535,6 +7794,9 @@ msgstr "{n} सेकंड"
 msgid "{n} symbols"
 msgstr "{n} सिंबल"
 
+msgid "{n} times"
+msgstr "{n} बार"
+
 msgid "{n} weeks"
 msgstr "{n} सप्ताह"
 
@@ -7543,6 +7805,9 @@ msgstr "{n}{plus} वर्ष"
 
 msgid "{n}{plus} yrs"
 msgstr "{n}{plus} वर्ष"
+
+msgid "{peer} stopped sending"
+msgstr "{peer} ने भेजना बंद कर दिया"
 
 msgid "{p} runs of {combos} combinations on the chart's {n} bars."
 msgstr "चार्ट के {n} बार पर {combos} संयोजनों में से {p} रन।"

@@ -2,18 +2,21 @@
 //! symbol is on the chart, for price alerts), fired into the Alerts log, a
 //! toast, and the channels the alert asks for. Desktop notifications,
 //! webhooks, Telegram and email are sent from a background thread, so a
-//! slow network never stalls a frame. The Telegram bot token and the email
-//! password live in the OS keychain; the rest in settings.
+//! slow network never stalls a frame, and each says back whether it worked
+//! (a failure shows on the alert's row, issue #44). The sound is
+//! Opentern's own (`sound.rs`), apart from the notification. The Telegram
+//! bot token and the email password live in the OS keychain; the rest in
+//! settings (Settings → Notifications).
 
 use crate::alert_text::{self, CrossingInk, PriceInk, text_job};
 use crate::app::App;
 use crate::chart::draw::Tool;
 use crate::i18n::{msg, nt, tr, trc, trf, trm};
 use crate::theme::{self, Theme};
-use crossbeam_channel::{Sender, unbounded};
+use crossbeam_channel::{Receiver, Sender, unbounded};
 use egui::{Align, Align2, CornerRadius, Layout, Sense, Ui, pos2, vec2};
 use opentern_core::Timeframe;
-use opentern_engine::alerts::{Alert, Condition, Freq, Watch};
+use opentern_engine::alerts::{Alert, Condition, Failure, Freq, Watch};
 use opentern_engine::price_decision::{DecisionTick, PriceCursor, PriceDecision};
 use opentern_series::Rgba;
 use serde::{Deserialize, Serialize};
@@ -61,6 +64,8 @@ fn revert_edit(current: &Alert, from: &Alert, to: &Alert) -> Alert {
         message,
         notify,
         sound,
+        tone,
+        repeat,
         webhook,
         telegram,
         email,
@@ -336,6 +341,7 @@ impl AlertCopy<'_> {
 
 /// What the delivery thread sends.
 pub struct Delivery {
+    pub alert_id: i64,
     pub title: String,
     pub body: String,
     pub desktop_body: String,
@@ -345,12 +351,24 @@ pub struct Delivery {
     #[cfg(windows)]
     pub price_image: Option<(std::path::PathBuf, crate::toast_prices::PriceBadge)>,
     pub notify: bool,
-    pub sound: bool,
-    #[cfg(windows)]
-    pub price_alert: bool,
+    /// The alert's sound, when it has Sound on.
+    pub sound: Option<crate::sound::Spec>,
+    /// Sent by the background helper: Opentern's window is closed.
+    pub away: bool,
     pub webhook: String,
+    pub telegram: bool,
     pub telegram_chat: Option<String>,
+    pub email_on: bool,
     pub email: Option<EmailTo>,
+}
+
+/// How one way of telling the person went.
+pub struct Report {
+    pub alert_id: i64,
+    /// "Notification", "Sound", "Webhook", "Telegram" or "Email".
+    pub channel: &'static str,
+    /// Short and plain, with no URL, token or password in it.
+    pub error: Option<String>,
 }
 
 /// An alert that fired: its place in the list, a script's message (else
@@ -387,6 +405,10 @@ pub struct Alerts {
     cursors: HashMap<i64, PriceCursor>,
     tx: Option<Sender<Delivery>>,
     delivery: Option<std::thread::JoinHandle<()>>,
+    /// What the delivery thread says back.
+    reports: Option<Receiver<Report>>,
+    /// The background helper is sending (the window is closed).
+    pub away: bool,
     /// Alerts whose symbol or study isn't on the chart.
     pub watcher: crate::watcher::Watcher,
     /// The Alerts panel shows what fired instead of the alerts.
@@ -397,76 +419,71 @@ pub fn now_ms() -> i64 {
     jiff::Timestamp::now().as_millisecond()
 }
 
+type Deliverer = (Sender<Delivery>, Receiver<Report>, std::thread::JoinHandle<()>);
+
 /// Starts the delivery thread (nothing is sent in headless runs).
-fn deliverer() -> Option<(Sender<Delivery>, std::thread::JoinHandle<()>)> {
+fn deliverer() -> Option<Deliverer> {
     if std::env::var_os("OPENTERN_HEADLESS").is_some() {
         return None;
     }
     let (tx, rx) = unbounded::<Delivery>();
+    let (report_tx, report_rx) = unbounded::<Report>();
     let handle = std::thread::Builder::new()
         .name("alert-delivery".into())
         .spawn(move || {
             for d in rx {
-                deliver(&d);
+                for r in deliver(&d) {
+                    let _ = report_tx.send(r);
+                }
             }
         })
         .ok()?;
-    Some((tx, handle))
+    Some((tx, report_rx, handle))
 }
 
-/// The notification sound, named as each system knows it (issue #43: the
-/// freedesktop name made Windows build a silent toast, and macOS look for a
-/// sound file that isn't there).
-#[cfg(target_os = "macos")]
-const SOUND: &str = "NSUserNotificationDefaultSoundName";
-#[cfg(not(any(windows, target_os = "macos")))]
-const SOUND: &str = "message-new-instant";
-
-#[cfg(windows)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum WindowsSound {
-    Silent,
-    Banner,
-    Price,
-}
-
-#[cfg(windows)]
-fn windows_sound(notify: bool, sound: bool, price_alert: bool) -> WindowsSound {
-    match (notify, sound, price_alert) {
-        (_, true, true) => WindowsSound::Price,
-        (true, true, false) => WindowsSound::Banner,
-        _ => WindowsSound::Silent,
+/// A reason short enough for a row: its first line, clipped.
+fn clip(s: &str) -> String {
+    let line = s.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    if line.chars().count() > 80 {
+        format!("{}…", line.chars().take(79).collect::<String>())
+    } else {
+        line.to_string()
     }
 }
 
-fn deliver(d: &Delivery) {
-    #[cfg(windows)]
-    let sound = windows_sound(d.notify, d.sound, d.price_alert);
-    if d.notify {
-        #[cfg(windows)]
-        let result = crate::windows_toast::show(
-            &d.title,
-            &d.desktop_body,
-            sound == WindowsSound::Banner,
-            &d.symbol,
-            d.price_image.as_ref(),
-        );
-        #[cfg(not(windows))]
-        let result = {
-            let mut n = notify_rust::Notification::new();
-            n.summary(&d.title).body(&d.desktop_body).appname("Opentern");
-            if d.sound {
-                n.sound_name(SOUND);
-            }
-            n.show().map(|_| ())
-        };
-        if let Err(e) = result {
-            crate::diag::crumb(format!("desktop notification failed: {e}"));
-        }
+/// Why a request failed, in a few words.
+fn http_reason(e: &ureq::Error) -> String {
+    use ureq::Error as E;
+    match e {
+        E::StatusCode(n) => format!("HTTP {n}"),
+        E::Timeout(_) => nt!("Timed out").into(),
+        E::HostNotFound => nt!("Host not found").into(),
+        E::Io(io) if io.kind() == std::io::ErrorKind::ConnectionRefused => nt!("Connection refused").into(),
+        E::Io(io) if io.kind() == std::io::ErrorKind::TimedOut => nt!("Timed out").into(),
+        E::ConnectionFailed | E::Io(_) => nt!("Couldn't connect").into(),
+        _ if e.to_string().to_lowercase().contains("tls") => nt!("Secure connection failed").into(),
+        _ => nt!("Couldn't send").into(),
     }
-    #[cfg(windows)]
-    if sound == WindowsSound::Price {
-        play_price_alert_sound();
+}
+
+fn deliver(d: &Delivery) -> Vec<Report> {
+    let mut out = Vec::new();
+    let mut tell = |channel: &'static str, r: Result<(), String>| {
+        out.push(Report {
+            alert_id: d.alert_id,
+            channel,
+            error: r.err(),
+        })
+    };
+    if let Some(spec) = d.sound {
+        crate::sound::ring(d.alert_id, spec);
+        tell("Sound", crate::sound::problem().map_or(Ok(()), Err));
+    }
+    // Away and ringing until stopped: a notification to clear it with,
+    // even with notifications off for this alert.
+    let until = d.sound.is_some_and(|s| s.repeat == crate::sound::Repeat::Until);
+    if d.notify || (d.away && until) {
+        tell("Notification", show_notification(d));
     }
     if !d.webhook.trim().is_empty() {
         let webhook_body = d.webhook_body.as_deref().unwrap_or(&d.body);
@@ -483,70 +500,193 @@ fn deliver(d: &Delivery) {
             )
             .send(webhook_body);
         // The URL may hold a secret: say which host failed, not the URL.
-        if let Err(e) = r {
+        if let Err(e) = &r {
             let host = d.webhook.split('/').nth(2).unwrap_or("webhook");
             crate::diag::crumb(format!("webhook to {host} failed: {e}"));
         }
+        tell("Webhook", r.map(|_| ()).map_err(|e| http_reason(&e)));
     }
-    if let Some(chat) = &d.telegram_chat {
-        match opentern_core::secrets::get(TELEGRAM_TOKEN).ok_or(()) {
-            Ok(token) => {
-                let url = format!("https://api.telegram.org/bot{token}/sendMessage");
-                let text = format!("{}\n{}", d.title, d.body);
-                if let Err(e) = opentern_core::net::agent()
-                    .post(&url)
-                    .send_form([("chat_id", chat.as_str()), ("text", text.as_str())])
-                {
-                    // Never log the URL (it holds the token).
-                    let msg = e.to_string().replace(&token, "…");
-                    crate::diag::crumb(format!("telegram failed: {msg}"));
-                }
-            }
-            Err(_) => crate::diag::crumb("telegram: no bot token in the keychain"),
+    if d.telegram {
+        tell("Telegram", send_telegram(d));
+    }
+    if d.email_on {
+        let r = match (&d.email, opentern_core::secrets::get(EMAIL_PASSWORD)) {
+            (Some(e), Some(pw)) => send_email(e, &pw, &d.title, &d.body).map_err(|err| {
+                let err = err.replace(&pw, "…");
+                crate::diag::crumb(format!("email to {} failed: {err}", e.host));
+                clip(&err)
+            }),
+            _ => Err(nt!("Not set up").into()),
+        };
+        tell("Email", r);
+    }
+    out
+}
+
+fn send_telegram(d: &Delivery) -> Result<(), String> {
+    telegram_send(d.telegram_chat.as_deref(), &format!("{}\n{}", d.title, d.body))
+}
+
+/// Sends a Telegram message with the bot in the keychain.
+pub(crate) fn telegram_send(chat: Option<&str>, text: &str) -> Result<(), String> {
+    let (Some(chat), Some(token)) = (chat, opentern_core::secrets::get(TELEGRAM_TOKEN)) else {
+        return Err(nt!("Not set up").into());
+    };
+    let url = format!("https://api.telegram.org/bot{token}/sendMessage");
+    let r = opentern_core::net::agent()
+        .post(&url)
+        .config()
+        .http_status_as_error(false)
+        .build()
+        .send_form([("chat_id", chat), ("text", text)]);
+    match r {
+        Ok(resp) if resp.status().is_success() => Ok(()),
+        // Telegram says why ("Bad Request: chat not found").
+        Ok(mut resp) => {
+            let status = resp.status().as_u16();
+            let body = resp.body_mut().read_to_string().unwrap_or_default();
+            let why = serde_json::from_str::<serde_json::Value>(&body)
+                .ok()
+                .and_then(|v| v["description"].as_str().map(str::to_string))
+                .unwrap_or_else(|| format!("HTTP {status}"));
+            let why = clip(&why.replace(&token, "…"));
+            crate::diag::crumb(format!("telegram failed: {why}"));
+            Err(why)
         }
-    }
-    if let Some(e) = &d.email {
-        match opentern_core::secrets::get(EMAIL_PASSWORD) {
-            Some(pw) => {
-                if let Err(err) = send_email(e, &pw, &d.title, &d.body) {
-                    crate::diag::crumb(format!("email to {} failed: {}", e.host, err.replace(&pw, "…")));
-                }
-            }
-            None => crate::diag::crumb("email: no password in the keychain"),
+        Err(e) => {
+            // Never log the URL (it holds the token).
+            crate::diag::crumb(format!("telegram failed: {}", e.to_string().replace(&token, "…")));
+            Err(http_reason(&e))
         }
     }
 }
 
-#[cfg(windows)]
-fn play_price_alert_sound() {
-    use std::os::windows::ffi::OsStrExt;
-    use std::path::PathBuf;
-    use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_FILENAME, SND_NODEFAULT, SND_SYNC, SND_SYSTEM};
-    use windows_sys::core::w;
+/// The desktop notification. One for an alert that rings is cleared to
+/// stop the sound: then it also stays up until cleared, when the window is
+/// closed (Windows' reminder toast, a Linux notification that never
+/// expires; macOS keeps it in Notification Center).
+#[cfg(not(any(windows, target_os = "macos")))]
+fn show_notification(d: &Delivery) -> Result<(), String> {
+    let mut n = notify_rust::Notification::new();
+    n.summary(&d.title).body(&d.desktop_body).appname("Opentern");
+    {
+        if d.away && d.sound.is_some() {
+            n.urgency(notify_rust::Urgency::Critical);
+            n.timeout(notify_rust::Timeout::Never);
+        }
+        if d.sound.is_some() {
+            // Shown and watched on its own thread: waiting for it to close
+            // mustn't hold up the next alert.
+            let (tx, rx) = std::sync::mpsc::channel();
+            let key = d.alert_id;
+            std::thread::Builder::new()
+                .name("alert-notification".into())
+                .spawn(move || match n.show() {
+                    Ok(handle) => {
+                        let _ = tx.send(Ok(()));
+                        handle.on_close(move |reason: notify_rust::CloseReason| {
+                            if matches!(
+                                reason,
+                                notify_rust::CloseReason::Dismissed | notify_rust::CloseReason::CloseAction
+                            ) {
+                                crate::sound::stop(key);
+                            }
+                        });
+                    }
+                    Err(e) => {
+                        let _ = tx.send(Err(e.to_string()));
+                    }
+                })
+                .map_err(|e| e.to_string())?;
+            return rx
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap_or_else(|_| Err(nt!("Timed out").into()))
+                .map_err(|e| {
+                    crate::diag::crumb(format!("desktop notification failed: {e}"));
+                    clip(&e)
+                });
+        }
+    }
+    n.show().map(|_| ()).map_err(|e| {
+        crate::diag::crumb(format!("desktop notification failed: {e}"));
+        clip(&e.to_string())
+    })
+}
 
-    // Wait on the delivery thread so a daemon finishing its last alert does not cut the sound short.
-    let flags = SND_NODEFAULT | SND_SYNC | SND_SYSTEM;
-    let wav = std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("Opentern/Sounds/price-alert.wav"));
-    let played = price_sound_with_fallback(
-        || {
-            let Some(wav) = wav.filter(|p| p.is_absolute() && p.is_file()) else {
-                return false;
-            };
-            let filename: Vec<u16> = wav.as_os_str().encode_wide().chain([0]).collect();
-            // SAFETY: filename stays NUL-terminated and alive until synchronous playback returns.
-            unsafe { PlaySoundW(filename.as_ptr(), std::ptr::null_mut(), flags | SND_FILENAME) != 0 }
-        },
-        // SAFETY: the alias is a static NUL-terminated UTF-16 string; it needs no module.
-        || unsafe { PlaySoundW(w!("Notification.Default"), std::ptr::null_mut(), flags | SND_ALIAS) != 0 },
+/// macOS: sent in Opentern's name (the library's own fallback is Finder,
+/// so a click opened Finder). One for a ringing alert has a Stop button
+/// and is watched: a click, Stop, or clearing it from Notification Center
+/// stops the sound (the library sees it go from the delivered list). That
+/// needs the main thread's run loop turning: the app's does; the
+/// background helper keeps its own turning (`daemon::run`).
+#[cfg(target_os = "macos")]
+fn show_notification(d: &Delivery) -> Result<(), String> {
+    use std::time::{Duration, Instant};
+    static SENDER: std::sync::Once = std::sync::Once::new();
+    SENDER.call_once(|| {
+        let bundled = std::env::current_exe().is_ok_and(|p| p.to_string_lossy().contains(".app/Contents/MacOS/"));
+        if bundled {
+            let _ = mac_notification_sys::set_application("io.github.ahaan-shah.opentern");
+        }
+    });
+    if d.sound.is_none() {
+        let mut n = notify_rust::Notification::new();
+        n.summary(&d.title).body(&d.desktop_body).appname("Opentern");
+        return n.show().map(|_| ()).map_err(|e| {
+            crate::diag::crumb(format!("desktop notification failed: {e}"));
+            clip(&e.to_string())
+        });
+    }
+    let (title, body, key, stop) = (
+        d.title.clone(),
+        d.desktop_body.clone(),
+        d.alert_id,
+        tr("Stop").to_string(),
     );
-    if !played {
-        crate::diag::crumb("couldn't play the Windows notification sound for a price alert");
-    }
+    std::thread::Builder::new()
+        .name("alert-notification".into())
+        .spawn(move || {
+            let started = Instant::now();
+            let r = mac_notification_sys::Notification::new()
+                .title(&title)
+                .message(&body)
+                .close_button(&stop)
+                .wait_for_click(true)
+                .send();
+            match r {
+                // Gone at once: never shown (notifications off for Opentern),
+                // so nothing could be cleared. The ring ends on its own.
+                Ok(mac_notification_sys::NotificationResponse::None) if started.elapsed() < Duration::from_secs(3) => {
+                    crate::diag::crumb("desktop notification wasn't shown");
+                    std::thread::sleep(Duration::from_secs(10 * 60));
+                    crate::sound::stop(key);
+                }
+                Ok(_) => crate::sound::stop(key),
+                Err(e) => {
+                    crate::diag::crumb(format!("desktop notification failed: {e}"));
+                    std::thread::sleep(Duration::from_secs(10 * 60));
+                    crate::sound::stop(key);
+                }
+            }
+        })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(windows)]
-fn price_sound_with_fallback(wav: impl FnOnce() -> bool, default: impl FnOnce() -> bool) -> bool {
-    wav() || default()
+fn show_notification(d: &Delivery) -> Result<(), String> {
+    crate::windows_toast::show(
+        &d.title,
+        &d.desktop_body,
+        &d.symbol,
+        d.price_image.as_ref(),
+        d.sound.map(|_| d.alert_id),
+        d.away,
+    )
+    .map_err(|e| {
+        crate::diag::crumb(format!("desktop notification failed: {e}"));
+        clip(&e.to_string())
+    })
 }
 
 impl Alerts {
@@ -581,7 +721,11 @@ impl Alerts {
             .filter(|(a, _)| a.active && matches!(a.condition, Condition::Price { .. }))
             .map(|(a, _)| (a.id, PriceCursor::armed_at(since)))
             .collect();
-        let (tx, delivery) = deliverer().unzip();
+        crate::sound::init(store.dir().join("cache"));
+        let (tx, reports, delivery) = match deliverer() {
+            Some((tx, rx, h)) => (Some(tx), Some(rx), Some(h)),
+            None => (None, None, None),
+        };
         Alerts {
             list,
             log,
@@ -591,6 +735,8 @@ impl Alerts {
             seen: HashMap::new(),
             tx,
             delivery,
+            reports,
+            away: false,
             watcher: crate::watcher::Watcher::new(scripts),
             history: false,
         }
@@ -602,6 +748,39 @@ impl Alerts {
         self.tx = None;
         if let Some(h) = self.delivery.take() {
             let _ = h.join();
+        }
+    }
+
+    /// What the delivery thread said back: a failure is kept on its alert
+    /// (and shown on its row) until that way works again.
+    pub fn take_reports(&mut self, store: &mut opentern_core::Store) {
+        let got: Vec<Report> = self
+            .reports
+            .as_ref()
+            .map(|r| r.try_iter().collect())
+            .unwrap_or_default();
+        for r in got {
+            self.record(store, r);
+        }
+    }
+
+    pub(crate) fn record(&mut self, store: &mut opentern_core::Store, r: Report) {
+        let Some((a, _)) = self.list.iter().find(|(a, _)| a.id == r.alert_id) else {
+            return;
+        };
+        let mut a = a.clone();
+        a.failures.retain(|f| f.channel != r.channel);
+        if let Some(reason) = r.error {
+            a.failures.push(Failure {
+                channel: r.channel.into(),
+                reason,
+                time: now_ms(),
+            });
+        }
+        if let Some((old, _)) = self.list.iter().find(|(x, _)| x.id == a.id)
+            && old.failures != a.failures
+        {
+            self.save(store, a);
         }
     }
 
@@ -649,6 +828,7 @@ impl Alerts {
             (Err(i), Some(a)) => self.list.insert(i, (a, Watch::default())),
             (Ok(i), None) => {
                 self.list.remove(i);
+                crate::sound::stop(id);
             }
             (Err(_), None) => {}
         }
@@ -1033,6 +1213,7 @@ impl Alerts {
             let email = a.email.then(|| email_to(store)).flatten();
             let copy = f.copy();
             let _ = tx.send(Delivery {
+                alert_id: a.id,
                 title: format!("Opentern: {name}"),
                 desktop_body: copy.render(false, true).0,
                 #[cfg(windows)]
@@ -1056,11 +1237,12 @@ impl Alerts {
                     _ => body,
                 },
                 notify: a.notify,
-                sound: a.sound,
-                #[cfg(windows)]
-                price_alert: matches!(a.condition, Condition::Price { .. } | Condition::Line { .. }),
+                sound: a.sound.then(|| crate::sound::for_alert(store, &a)),
+                away: self.away,
                 webhook: a.webhook.clone(),
+                telegram: a.telegram,
                 telegram_chat: chat,
+                email_on: a.email,
                 email,
             });
         }
@@ -1414,9 +1596,15 @@ impl App {
     }
 
     /// Whether the active chart can answer for this alert itself: its
-    /// symbol, and (plot and script alerts) its study.
+    /// symbol, live (not its cached bars before the data comes, not a
+    /// replay of the past: both fired alerts), and (plot and script
+    /// alerts) its study.
     fn on_chart(&self, a: &Alert) -> bool {
-        if a.list.is_some() || a.symbol != self.chart.symbol.id {
+        if a.list.is_some()
+            || a.symbol != self.chart.symbol.id
+            || self.chart.status != opentern_data::hub::Status::Live
+            || self.chart.replaying()
+        {
             return false;
         }
         match &a.condition {
@@ -1425,7 +1613,7 @@ impl App {
             }
             // Counted in the alert's own bars: the chart's, when it shows
             // that interval and isn't replaying.
-            Condition::Move { .. } => a.tf == self.chart.tf.label() && !self.chart.replaying(),
+            Condition::Move { .. } => a.tf == self.chart.tf.label(),
             Condition::Price { .. } | Condition::Line { .. } => false,
         }
     }
@@ -1434,7 +1622,7 @@ impl App {
     /// the bar.
     fn chart_probe(&self, a: &Alert, now: i64) -> crate::watcher::Probe {
         use crate::watcher::Probe;
-        let Some(price) = self.chart.bars.last().map(|b| b.close) else {
+        let Some(close) = self.chart.bars.last().map(|b| b.close) else {
             return Probe::Nothing;
         };
         let b = if a.tf == self.chart.tf.label() {
@@ -1455,8 +1643,9 @@ impl App {
                     .iter()
                     .find(|s| s.uid == *uid)
                     .and_then(|s| s.inst.out.plots.get(*plot)?.last().copied());
+                // Against the close the study saw.
                 match v {
-                    Some(v) => Probe::Values(v, value.unwrap_or(price), b),
+                    Some(v) => Probe::Values(v, value.unwrap_or(close), b),
                     None => Probe::Nothing,
                 }
             }
@@ -1512,6 +1701,7 @@ impl App {
     /// chart answers for alerts on its symbol and studies; the watcher
     /// follows the rest (other symbols, studies no longer on the chart).
     pub(crate) fn poll_alerts(&mut self) {
+        self.alerts.take_reports(&mut self.store);
         self.follow_lists();
         let off: Vec<Alert> = self
             .alerts
@@ -1592,9 +1782,10 @@ impl App {
             .filter_map(|ws| ws.saved.as_ref())
             .flat_map(alert_text::saved_charts);
         let colors = alert_text::palette(symbol, &alert.tf, live.chain(saved));
+        let ring = alert.sound.then_some(alert.id);
         let f = self.alerts.fire(&mut self.store, hit, price, colors, decision);
         let (body, ink) = f.display(false);
-        self.notify_firing(&f.name, &body, ink);
+        self.notify_firing_with_ring(&f.name, &body, ink, ring);
         self.egui_ctx.request_repaint();
     }
 
@@ -1732,8 +1923,15 @@ impl App {
                 let font = theme::regular(12.5);
                 let what = crate::format::elide_to(p, &what, &font, r.width() - 34.0);
                 p.text(pos2(r.left() + 26.0, y2), Align2::LEFT_CENTER, what, font, t.text2);
-                let (line, c) = match self.alerts.watcher.error(a.id) {
-                    Some(e) if a.active => (trm(e).into_owned(), t.warn),
+                let failed = a.failures.first().map(|f| {
+                    let more = a.failures.len() - 1;
+                    let one = format!("{} {}: {}", crate::icons::ph::WARNING, tr(&f.channel), trm(&f.reason));
+                    if more > 0 { format!("{one} +{more}") } else { one }
+                });
+                let (line, c) = match (self.alerts.watcher.error(a.id), failed) {
+                    (Some(e), _) if a.active => (trm(e).into_owned(), t.warn),
+                    // A way of telling you that didn't work last time (issue #44).
+                    (_, Some(f)) => (f, t.warn),
                     _ if a.active
                         && matches!(a.condition, Condition::Price { .. } | Condition::Line { .. })
                         && !self.alerts.cursors.get(&a.id).is_some_and(|c| c.has_fresh_tick(now)) =>
@@ -1742,6 +1940,19 @@ impl App {
                     }
                     _ => (trf!("{state} · {} · fired {}×", tr(a.freq.name()), a.fired), t.text3),
                 };
+                if !a.failures.is_empty() {
+                    let tip: Vec<String> = a
+                        .failures
+                        .iter()
+                        .map(|f| {
+                            let when = jiff::Timestamp::from_millisecond(f.time)
+                                .map(|ts| crate::i18n::date(&ts.to_zoned(jiff::tz::TimeZone::system()), "%-d %b %H:%M"))
+                                .unwrap_or_default();
+                            format!("{}: {} · {when}", tr(&f.channel), trm(&f.reason))
+                        })
+                        .collect();
+                    resp.clone().on_hover_text(tip.join("\n"));
+                }
                 p.text(
                     pos2(r.left() + 26.0, y3),
                     Align2::LEFT_CENTER,
@@ -1923,22 +2134,6 @@ mod tests {
     }
 
     use super::*;
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_alert_sound_has_one_playback_path_with_or_without_a_banner() {
-        use WindowsSound::*;
-        for notify in [false, true] {
-            assert_eq!(windows_sound(notify, true, true), Price);
-            assert_eq!(windows_sound(notify, false, true), Silent);
-            assert_eq!(windows_sound(notify, false, false), Silent);
-        }
-        assert_eq!(windows_sound(true, true, false), Banner);
-        assert_eq!(windows_sound(false, true, false), Silent);
-        assert!(price_sound_with_fallback(|| true, || panic!("played twice")));
-        assert!(price_sound_with_fallback(|| false, || true));
-        assert!(!price_sound_with_fallback(|| false, || false));
-    }
 
     #[test]
     fn old_alert_history_retains_its_text_and_does_not_invent_a_direction() {
@@ -2262,6 +2457,57 @@ mod tests {
                 .is_empty()
         );
     }
+
+    #[test]
+    fn failure_reasons_are_short_and_keep_no_secret() {
+        assert_eq!(http_reason(&ureq::Error::StatusCode(502)), "HTTP 502");
+        assert_eq!(http_reason(&ureq::Error::HostNotFound), "Host not found");
+        let refused = ureq::Error::Io(std::io::Error::from(std::io::ErrorKind::ConnectionRefused));
+        assert_eq!(http_reason(&refused), "Connection refused");
+        assert_eq!(clip("\n  first line\nsecond"), "first line");
+        let long = "x".repeat(200);
+        assert_eq!(clip(&long).chars().count(), 80);
+        // Telegram's own words, with the token taken out.
+        let token = "123:SECRET";
+        assert!(!clip(&format!("Unauthorized for bot{token}").replace(token, "…")).contains("SECRET"));
+    }
+
+    /// A way of telling the person that failed shows on the alert's row,
+    /// and goes once it works again.
+    #[test]
+    fn a_failed_delivery_shows_on_the_row_until_it_works() {
+        let mut d = crate::drive::Driver::new("alert-failure-row");
+        d.app.save_alert(Alert {
+            symbol: "BINANCE:BTCUSDT".into(),
+            message: "Breakout".into(),
+            webhook: "https://example.invalid/hook".into(),
+            ..Alert::default()
+        });
+        let id = d.app.alerts.list[0].0.id;
+        d.app.layout.widget = Some(crate::shell::Widget::Alerts);
+        let fail = |error: Option<&str>| Report {
+            alert_id: id,
+            channel: "Webhook",
+            error: error.map(str::to_string),
+        };
+        d.app.alerts.record(&mut d.app.store, fail(Some("HTTP 502")));
+        d.frame(vec![]);
+        let texts = d.texts().join("\n");
+        assert!(texts.contains("Webhook: HTTP 502"), "{texts}");
+        // Kept with the alert (the background helper's show on opening).
+        let saved = d.app.store.alerts();
+        assert!(saved.iter().any(|(_, j)| j.contains("HTTP 502")));
+        d.app.alerts.record(&mut d.app.store, fail(None));
+        d.frame(vec![]);
+        let texts = d.texts().join("\n");
+        assert!(!texts.contains("HTTP 502"), "{texts}");
+        assert!(d.app.alerts.list[0].0.failures.is_empty());
+        assert!(
+            texts.contains("fired") || texts.contains(tr("Waiting for a fresh timestamped price")),
+            "{texts}"
+        );
+    }
+
     /// An alert that fired keeps its memory: "once per bar" means once,
     /// though firing saves it (its count).
     #[test]
@@ -2369,6 +2615,10 @@ mod tests {
                 chart: *session,
                 bars: vec![bar(now - day, 100.0), bar(now, today)],
                 complete: true,
+            });
+            alerts.watcher.apply(opentern_data::Event::Status {
+                chart: *session,
+                status: opentern_data::hub::Status::Live,
             });
         }
         let hits = alerts.evaluate(&mut store, |a, w, now| w.probe(a, now));

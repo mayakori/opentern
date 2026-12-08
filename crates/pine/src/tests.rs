@@ -386,6 +386,85 @@ fn strategy_orders_go_to_the_broker() {
     assert_eq!(out.plots[0], br.position);
 }
 
+/// `behind_chart` (true unless set false) and `explicit_plot_zorder`
+/// (the script's order of plots, fills and hlines) reach the chart.
+#[test]
+fn draw_order_follows_the_declaration() {
+    use crate::{DrawOrder, Layer};
+    let order = |decl: &str| {
+        let src = format!(
+            "//@version=6\n{decl}\nh = hline(1)\na = plot(close)\nb = plot(open)\nfill(a, b)\ng = hline(2)\nfill(h, g)"
+        );
+        let s = compile(&src, "z.pine", Env::default()).unwrap();
+        let meta = s.meta();
+        let mut inst = Instance::with_factory(meta, &meta.default_inputs(), s.factory());
+        inst.recompute(&bars(3), &[false; 3], H1);
+        inst.latest_state()
+            .and_then(|a| a.downcast_ref::<crate::PineStudy>())
+            .map(|p| p.draw_order().clone())
+            .expect("pine")
+    };
+    assert_eq!(order("indicator(\"Z\")"), DrawOrder::default());
+    assert!(order("indicator(\"Z\", behind_chart = true)").behind);
+    assert!(!order("indicator(\"Z\", behind_chart = false)").behind);
+    assert_eq!(
+        order("indicator(\"Z\", explicit_plot_zorder = true)").layers,
+        Some(vec![
+            Layer::HLine(0),
+            Layer::Plot(0),
+            Layer::Plot(1),
+            Layer::Fill(0),
+            Layer::HLine(1),
+            Layer::Fill(1),
+        ])
+    );
+}
+
+/// `fill_orders_on_standard_ohlc` on a Heikin Ashi chart: the strategy
+/// runs on the chart's bars but fills at the bars as they traded; without
+/// it, at the chart's (issue #51).
+#[test]
+fn standard_ohlc_fills_on_the_traded_bars() {
+    let script = |flag: bool| {
+        format!(
+            "//@version=6\nstrategy(\"HA\", fill_orders_on_standard_ohlc = {flag})\nif bar_index == 2\n    strategy.entry(\"L\", strategy.long)\nplot(close)"
+        )
+    };
+    let real = bars(6);
+    // The chart's bars: the same times, other prices (as Heikin Ashi's).
+    let shown: Vec<Bar> = real
+        .iter()
+        .map(|b| Bar {
+            open: b.open + 50.0,
+            high: b.high + 50.0,
+            low: b.low + 50.0,
+            close: b.close + 50.0,
+            ..*b
+        })
+        .collect();
+    let sess = vec![false; real.len()];
+    let entry = |flag: bool| {
+        let s = compile(&script(flag), "ha.pine", Env::default()).unwrap();
+        let meta = s.meta();
+        let mut inst = Instance::with_factory(meta, &meta.default_inputs(), s.factory());
+        inst.set_real(Some(std::sync::Arc::new(real.clone())));
+        inst.recompute(&shown, &sess, H1);
+        let st = inst
+            .latest_state()
+            .and_then(|a| a.downcast_ref::<crate::PineStudy>())
+            .expect("pine");
+        // The long is still open at the end: its lot has the entry price.
+        st.broker()
+            .expect("broker")
+            .lots
+            .first()
+            .map(|l| l.price)
+            .expect("an entry")
+    };
+    assert_eq!(entry(true), real[3].open, "fills at the traded open");
+    assert_eq!(entry(false), shown[3].open, "fills at the chart's open");
+}
+
 #[test]
 fn strategy_exits_and_variables() {
     let src = "//@version=5\nstrategy(\"Bracket\", process_orders_on_close = false)\n\
@@ -1589,4 +1668,184 @@ fn variables_bar_by_bar() {
     assert!(seen[5][3] == "true" || seen[5][3] == "false");
     assert_eq!(seen[4][4], "5");
     assert_eq!(seen[4][5], "[1, 2, 3]");
+}
+
+#[test]
+fn window_replay_linear_regression_in_loop() {
+    let v = plot(
+        "x = float(bar_index)
+s = 0.0
+for length = 3 to 5
+    s += ta.linreg(x, length, 0) - ta.linreg(x, length, 1)
+plot(s)",
+        30,
+    );
+    assert!(v[..4].iter().all(|x| x.is_nan()), "warm-up: {v:?}");
+    for x in &v[4..] {
+        assert!((x - 3.0).abs() < 1e-10, "expected three unit slopes, got {x}");
+    }
+}
+
+#[test]
+fn window_replay_loop_matches_unrolled_calls() {
+    for range in ["3 to 5", "5 to 3"] {
+        let out = run(
+            &format!("s = 0.0
+for length = {range}
+    s += ta.linreg(close, length, 0) - ta.linreg(close, length, 1)
+plot(s)
+plot(ta.linreg(close, 3, 0) - ta.linreg(close, 3, 1) + ta.linreg(close, 4, 0) - ta.linreg(close, 4, 1) + ta.linreg(close, 5, 0) - ta.linreg(close, 5, 1))"),
+            150,
+        );
+        for (i, (a, b)) in out[0].iter().zip(&out[1]).enumerate() {
+            assert!(
+                a.is_nan() && b.is_nan() || (a - b).abs() < 1e-9,
+                "{range}, bar {i}: {a} vs {b}"
+            );
+        }
+    }
+}
+
+#[test]
+fn window_replay_repeated_length_and_changing_length() {
+    let out = run(
+        "length = bar_index % 2 == 0 ? 3 : 5
+s = 0.0
+for i = 0 to 2
+    s += ta.sma(close, length)
+plot(s / 3)
+a = ta.sma(close, 3)
+b = ta.sma(close, 5)
+plot(length == 3 ? a : b)",
+        5_100,
+    );
+    for (i, (a, b)) in out[0].iter().zip(&out[1]).enumerate() {
+        assert!(a.is_nan() && b.is_nan() || (a - b).abs() < 1e-10, "bar {i}: {a} vs {b}");
+    }
+}
+
+#[test]
+fn window_replay_forming_bar_rolls_back() {
+    let src = r#"//@version=6
+indicator("Window")
+s = 0.0
+for length = 3 to 5
+    s += ta.linreg(close, length, 0)
+plot(s)
+plot(ta.linreg(close, 3, 0) + ta.linreg(close, 4, 0) + ta.linreg(close, 5, 0))"#;
+    let script = compile(src, "window.pine", Env::default()).unwrap();
+    let meta = script.meta();
+    let mut inst = Instance::with_factory(meta, &meta.default_inputs(), script.factory());
+    let mut b = bars(15);
+    let mut sess = vec![false; b.len()];
+    inst.recompute(&b, &sess, H1);
+    for _ in 0..4 {
+        b.last_mut().unwrap().close += 0.5;
+        inst.update(&b, &sess, H1);
+        let mut fresh = script.study(&Inputs::default());
+        let historical = fresh.run(&b, H1);
+        let i = b.len() - 1;
+        assert!((inst.out.plots[0][i] - inst.out.plots[1][i]).abs() < 1e-9);
+        assert!((inst.out.plots[0][i] - historical.plots[0][i]).abs() < 1e-9);
+    }
+    let mut next = *b.last().unwrap();
+    next.time += 3_600_000;
+    b.push(next);
+    sess.push(false);
+    inst.update(&b, &sess, H1);
+    let i = b.len() - 1;
+    assert!((inst.out.plots[0][i] - inst.out.plots[1][i]).abs() < 1e-9);
+}
+
+#[test]
+fn calls_in_a_loop_start_from_the_bar_each_pass() {
+    // Fixed lengths, a function holding the call, and a while loop: every
+    // pass gives what one call outside the loop gives.
+    let out = run(
+        "f(x) => ta.ema(x, 4) + ta.change(x)
+a = 0.0
+b = 0.0
+c = 0.0
+for i = 0 to 2
+    a += ta.sma(close, 4) + ta.highest(close, 4)
+    b += f(close)
+k = 0
+while k < 3
+    c += ta.rsi(close, 5) + math.sum(volume, 3) + fixnan(close)
+    k += 1
+plot(a / 3)
+plot(ta.sma(close, 4) + ta.highest(close, 4))
+plot(b / 3)
+plot(f(close))
+plot(c / 3)
+plot(ta.rsi(close, 5) + math.sum(volume, 3) + fixnan(close))",
+        120,
+    );
+    for (p, q) in [(0, 1), (2, 3), (4, 5)] {
+        for (i, (a, b)) in out[p].iter().zip(&out[q]).enumerate() {
+            assert!(
+                a.is_nan() && b.is_nan() || (a - b).abs() < 1e-9,
+                "plot {p}, bar {i}: {a} vs {b}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_loop_keeps_the_last_pass_of_each_bar() {
+    // Different inputs on each pass: the next bar sees only the last one,
+    // as `x[1]` would.
+    let out = run(
+        "s = 0.0
+for i = 1 to 3
+    s := ta.change(close * i)
+plot(s)
+plot(ta.change(close * 3))",
+        40,
+    );
+    for (i, (a, b)) in out[0].iter().zip(&out[1]).enumerate() {
+        assert!(a.is_nan() && b.is_nan() || (a - b).abs() < 1e-9, "bar {i}: {a} vs {b}");
+    }
+}
+
+#[test]
+fn random_numbers_in_a_loop_still_differ() {
+    let v = plot(
+        "a = array.new<float>()
+for i = 0 to 2
+    a.push(math.random(0, 1, 7))
+plot(a.get(0) != a.get(1) and a.get(1) != a.get(2) ? 1 : 0)",
+        5,
+    );
+    assert!(v.iter().all(|x| *x == 1.0), "{v:?}");
+}
+
+#[test]
+fn calls_in_a_loop_on_a_forming_bar() {
+    let src = r#"//@version=6
+indicator("Loop")
+s = 0.0
+for i = 0 to 2
+    s += ta.ema(close, 4)
+plot(s / 3)
+plot(ta.ema(close, 4))"#;
+    let script = compile(src, "loop.pine", Env::default()).unwrap();
+    let meta = script.meta();
+    let mut inst = Instance::with_factory(meta, &meta.default_inputs(), script.factory());
+    let mut b = bars(15);
+    let mut sess = vec![false; b.len()];
+    inst.recompute(&b, &sess, H1);
+    for _ in 0..3 {
+        b.last_mut().unwrap().close += 0.5;
+        inst.update(&b, &sess, H1);
+        let i = b.len() - 1;
+        assert!((inst.out.plots[0][i] - inst.out.plots[1][i]).abs() < 1e-9);
+    }
+    let mut next = *b.last().unwrap();
+    next.time += 3_600_000;
+    b.push(next);
+    sess.push(false);
+    inst.update(&b, &sess, H1);
+    let i = b.len() - 1;
+    assert!((inst.out.plots[0][i] - inst.out.plots[1][i]).abs() < 1e-9);
 }

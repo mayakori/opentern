@@ -8,7 +8,7 @@ or the right note in the same commit. `CLAUDE.md` only imports this file (`@AGEN
 so Claude Code reads it too. Sibling project and design reference: `~/projects/magpie`
 (read its `CLAUDE.md`; a lot is reused from it, see `docs/design.md` §3).
 
-**Status (Dec 2026, v0.3.16):** Phases 0–13 built and committed (one commit per phase, as the
+**Status (Dec 2026, v0.3.18):** Phases 0–13 built and committed (one commit per phase, as the
 maintainer asked), plus most loose ends. Phase 14 (ship) has started: the repo is
 public on GitHub (since v0.1.2, 21 Oct 2026); releases build for Linux, macOS and Windows.
 Read "Resume here" below first.
@@ -125,7 +125,10 @@ their own from the first launch. Nothing about the maintainer may be baked in.
 - **No telemetry.** The only outbound traffic is the update check (GitHub releases, can be
   turned off), the data providers the user has turned on, symbol logos, and, only while
   the user is sending or receiving in Settings → Export and import, the local network
-  (a UDP broadcast and one encrypted TCP connection; never the internet). About 230
+  (a UDP broadcast and one encrypted TCP connection; never the internet). Once a
+  device is paired (and while "Findable by trusted devices" is on) Opentern also
+  answers that device's sealed probes on the local network; strangers get nothing
+  (`docs/notes/transfer-security.md` → Nearby devices). About 230
   logos ship in the app (`crates/app/assets/logos/`, made by `scripts/fetch-logos.py`:
   web3icons coins and theSVG brand marks, both MIT, plus public-domain/CC0
   Wikimedia Commons logos for NIFTY 500 companies); others are fetched once per
@@ -203,7 +206,7 @@ Key decisions:
 ## Crates
 | Crate | What it owns |
 |---|---|
-| `opentern-core` | `Bar`, `Timeframe`, `Symbol`, `starter_watchlist()`, SQLite workspace (`db.rs` migrations: v1 settings, v2 layouts/templates/indicator_defaults/favorites, v3 drawings/watchlists), `Store` (named layouts, templates, drawings per symbol, watchlists, `value`/`set_value` for app keys like `layout_id`), self-updater, `transfer.rs` (export files, import), `handoff.rs` (device to device) |
+| `opentern-core` | `Bar`, `Timeframe`, `Symbol`, `starter_watchlist()`, SQLite workspace (`db.rs` migrations: v1 settings, v2 layouts/templates/indicator_defaults/favorites, v3 drawings/watchlists), `Store` (named layouts, templates, drawings per symbol, watchlists, `value`/`set_value` for app keys like `layout_id`), self-updater, `transfer.rs` (export files, import), `handoff.rs` (device to device by code), `nearby.rs` (paired nearby devices, no code) |
 | `opentern-data` | `Hub`, `overview.rs` (market overview boards), providers `binance.rs`, `yahoo.rs`, `demo.rs`, **`expr.rs` (symbol maths: `BTCUSDT/ETHUSDT`, `(A + B)/2`; legs joined on time; quotes derived from legs)**, `cache.rs`, `resample.rs`, `book/` (live order books and trades for the Order flow panel) |
 | `opentern-series` | `ta.rs` (Pine-exact primitives; highest/lowest use a monotonic queue), `study.rs` (`Instance` with built-in, `with_factory` (Pine) and `external` (Python) modes; `Out`/`Output` with palette colours plus `raw` colours, `bg`, `bar`; `PlotStyle::Shape` + `ShapeSpec`; `InputKind::Text`), `builtins/` (62 indicators) |
 | `opentern-script` | **Luau / JavaScript / TypeScript (Phase 13)**: `host.rs` (all semantics: declarations → `Decl`/`Meta`, `HostState` per-bar runtime with `ta.*` by call order, plots, `state` snapshots, strategy → `opentern_engine::Broker`), `inproc.rs` (`Lang`/`Vm` traits, `compile` = load + 60-bar dry run to find plots, `ScriptStudy`), `luau.rs` (mlua, Luau vendored), `js.rs` (rquickjs; TS via `swc_ts_fast_strip`, types blanked so lines match). Python host: SDK embedded from `python/opentern/` and unpacked to `<workspace>/python`; one worker process per script (`_runner.py`, JSON lines); reload on file change; errors and prints returned |
@@ -228,7 +231,7 @@ reaches `fstream.binance.com` and `ws.kraken.com` (Jio blocks the first and
 mostly resets the second). Not built (on purpose or for later): the exchange
 picker / "Combined" book, market Buy/Sell buttons, a Trades list.
 
-**Waiting on others (0.3.16 shipped 5 Dec 2026; no issues open; PRs #33, #34, #35, #37 and #38 merged 4 Dec):**
+**Waiting on others (0.3.18 shipped 7 Dec 2026; no issues open; PRs #33, #34, #35, #37 and #38 merged 4 Dec):**
 - **`calc_on_order_fills`** (PR #8 merged 27 Nov, follow-up PR #29 merged 2 Dec):
   still open in the oracle README in `crates/pine/tests/oracles/order_fills/`:
   TradingView's 3 passes to our 4 on the public repro bar (no trade changes).
@@ -240,6 +243,13 @@ picker / "Combined" book, market Buy/Sell buttons, a Trades list.
   Likely cause: `ibkr.rs` ignores `volumeFactor` (and maybe field 87's units).
   Don't ask for raw gateway data: it's licensed to them and can carry their
   account number.
+
+**Flaky tests:** the two from Dec 2026 are fixed (0.3.18): the demo
+provider's intervals disagreed with its quote (a paper order filled on the
+quote before the chart went live), and date-range sync skipped a chart whose
+bars came in late. `dom::tests::the_ladder_trades_only_when_asked` failed once
+locally under heavy load ("× cancels"; never on CI, passed 36 loaded runs
+after): if it shows up on CI, look there next.
 
 **What's left, in order:**
 1. **The maintainer's UI/UX feedback**, folded in iteratively. Use the Magpie-style
@@ -257,7 +267,8 @@ picker / "Combined" book, market Buy/Sell buttons, a Trades list.
   against the circular); add 2027's when announced.
 
 **Testing the app for the maintainer:** run `scripts/dev-install.sh` (fast build,
-installed as "Opentern Dev" in their app launcher, replacing the last one). **Every
+installed as "Opentern Dev" in their app launcher, replacing the last one; its icon is the
+same in blue, launcher and window alike: `windows::dev_blue`). **Every
 time you open Opentern Dev for them, end your message with a short, simple list of
 what to look for** (each new or changed thing since they last checked, one line
 each, where to find it), as the maintainer asked (Nov 2026). A binary
@@ -294,7 +305,8 @@ workspace.
 - rustfmt reformats long lines, so scripted search-and-replace on code must match the
   formatted text (several edits silently missed; check with grep after editing).
 - The demo provider slices one fixed path per series (history, paging and the live bar
-  agree) with a gentle pull to its start price.
+  agree) with a gentle pull to its start price; every interval's path is scaled to end
+  at the daily one's last close, so charts and the demo quote agree.
 - **Each `Driver::new` needs its own name**, even in a loop: on Windows the last
   workspace can't be removed while its database is open, so a reused name
   starts with the last run's drawings (CI failed on that, Dec 2026).
@@ -324,9 +336,9 @@ MONKEY_FRAMES=5000 cargo test -p opentern monkey                   # longer rand
 OPENTERN_PERF_IMPORT=<export> cargo test --release -p opentern -- --ignored many_workspaces_stay_smooth --nocapture  # 10+ workspaces stay smooth
 ```
 Stills also take `compare:<ticker>:scale|pane`, `favbar` or `favbar:vertical` (the favourite drawings toolbar), `measure` (a quick measure once
-bars are in), `fib` or `fib:levels` (a selected Fib, its Levels panel open), `price-menu` (the "+" menu by the price scale), `text` or `text:select|several|panel` (sample drawings with text), `alert-lines` or `alert-lines:menu` (two price alerts as lines; the first one's menu open), `alerts` (two price alerts as tags on the scale), `calendar` (the first date picker opens), `scale-menu` (the price scale's right-click menu), `select:<id>` (a study selected; its time/price markers show), `note` (a sample notification), `chart-menu` (the right-click menu), `workspaces` (three more in the row; `:rename`, `:new`, `:blank` or `:many`), `position` or `position:sizing` (a selected Long position, its sizing panel open), `hline` (a selected horizontal line, its price in its bar), `trend` or `trend:coords` (a selected trend line, its Coordinates panel open), `rect` or `rect:visibility` (a selected rectangle; its Visibility panel open), `flags` or `flags:red` (three flagged watchlist symbols; the red list open), `tab:<name>`, `max` (bottom panel
+bars are in), `fib` or `fib:levels` (a selected Fib, its Levels panel open), `price-menu` (the "+" menu by the price scale), `text` or `text:select|several|panel` (sample drawings with text), `alert-lines` or `alert-lines:menu` (two price alerts as lines; the first one's menu open), `alerts` (two price alerts as tags on the scale), `calendar` (the first date picker opens), `scale-menu` (the price scale's right-click menu), `select:<id>` (a study selected; its time/price markers show), `note` (a sample notification; `note:ring` a ringing alert's card, silent), `chart-menu` (the right-click menu), `search-filter:<exchange>[+<exchange>…][:perp|spot]` (symbol search's kept filter, its tags under the tabs; with `menu:search-exchange|search-type` a chip's menu open), `workspaces` (three more in the row; `:rename`, `:new`, `:blank` or `:many`), `position`, `position:sizing` or `position:drag` (a selected Long position, its sizing panel open, or shown mid-drag with its entry on the scale), `hline` (a selected horizontal line, its price in its bar), `trend` or `trend:coords` (a selected trend line, its Coordinates panel open), `rect` or `rect:visibility` (a selected rectangle; its Visibility panel open), `flags` or `flags:red` (three flagged watchlist symbols; the red list open), `tab:<name>`, `max` (bottom panel
 maximized), `trades` (Strategy Report → List of trades), `gradient` (gradient canvas), `replay:play` (a replay under way) and
-`drawings:<lines|fork|patterns|elliott|harmonic|notes>` (the newer drawing tools on the bars), `lang:<code>` (e.g. `lang:ja`) and `settings:<general|chart|providers|shortcuts|about>` (add `scroll-end` to start at the bottom), `alert-history` (the Alerts panel's history, sample entries), `widget:calendar` with `calendar:<upcoming|holidays|symbol>` and `menu:calendar-markets` (the Calendar, a view, its market picker), `analysis:<chart>` (every chart picker on that chart, e.g. `analysis:rotation`), `dom:book|delta|dom|trade` (the Order flow panel on a tab), `window` (the chart opened in its own window), `alert:move` or `alert:list` (the alert dialog on a change in %, on a watchlist), `complete` (the editor's completions), `debug` (the Pine debugger's tab).
+`drawings:<lines|fork|patterns|elliott|harmonic|notes>` (the newer drawing tools on the bars), `lang:<code>` (e.g. `lang:ja`) and `settings:<general|chart|providers|shortcuts|notifications|about>` (add `scroll-end` to start at the bottom), `alert-history` (the Alerts panel's history, sample entries), `widget:calendar` with `calendar:<upcoming|holidays|symbol>` and `menu:calendar-markets` (the Calendar, a view, its market picker), `analysis:<chart>` (every chart picker on that chart, e.g. `analysis:rotation`), `dom:book|delta|dom|trade` (the Order flow panel on a tab), `window` (the chart opened in its own window), `alert:move` or `alert:list` (the alert dialog on a change in %, on a watchlist), `complete` (the editor's completions), `debug` (the Pine debugger's tab).
 `crates/app/src/drive.rs` drives the real app headlessly (synthetic mouse/keys, demo
 data): use it for interaction tests. `OPENTERN_STILL=indicators|symbol|chart-settings|
 study:<id>|save-template` opens a dialog at launch for screenshots; `script:<file>` puts a

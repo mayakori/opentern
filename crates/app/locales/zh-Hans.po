@@ -23,6 +23,12 @@ msgstr "“{0}”不是有效的邮箱地址。"
 msgid "% of equity"
 msgstr "权益百分比"
 
+msgid "%-d %b %H:%M"
+msgstr "%-m月%-d日 %H:%M"
+
+msgid "%-d %b %Y"
+msgstr "%Y年%-m月%-d日"
+
 msgid "%B %Y"
 msgstr "%Y年%-m月"
 
@@ -280,6 +286,9 @@ msgstr "上方"
 msgid "Absolute"
 msgstr "绝对值"
 
+msgid "Accept and restart"
+msgstr "接受并重启"
+
 msgid "Access token"
 msgstr "访问令牌"
 
@@ -393,6 +402,9 @@ msgstr "代理"
 msgid "Agent panel"
 msgstr "代理面板"
 
+msgid "Alarm"
+msgstr "警报"
+
 msgid "Alert"
 msgstr "警报"
 
@@ -401,6 +413,9 @@ msgstr "警报线"
 
 msgid "Alert or line from the price scale"
 msgstr "从价格刻度添加警报或水平线"
+
+msgid "Alert sounds of their own"
+msgstr "警报专属提示音"
 
 msgid "Alerts"
 msgstr "警报"
@@ -433,8 +448,14 @@ msgstr "全部K线"
 msgid "All caught up"
 msgstr "全部已读"
 
+msgid "All exchanges"
+msgstr "全部交易所"
+
 msgid "All sectors (Esc)"
 msgstr "所有板块 (Esc)"
+
+msgid "All types"
+msgstr "全部类型"
 
 msgid "Allow"
 msgstr "允许"
@@ -701,6 +722,9 @@ msgstr ""
 msgid "BOP"
 msgstr ""
 
+msgid "Back"
+msgstr "返回"
+
 msgid "Back to alerts"
 msgstr "返回警报"
 
@@ -761,6 +785,12 @@ msgstr "K 线涨跌值"
 msgid "Bar color"
 msgstr "K线颜色"
 
+msgid "Bar magnifier"
+msgstr "K线放大器"
+
+msgid "Bar magnifier for strategies"
+msgstr "策略的K线放大器"
+
 msgid "Bar replay"
 msgstr "K 线回放"
 
@@ -796,6 +826,9 @@ msgstr "中轨均线类型"
 
 msgid "Bayesian"
 msgstr "贝叶斯"
+
+msgid "Beep"
+msgstr "双音"
 
 msgid "Begin"
 msgstr "开始"
@@ -860,6 +893,9 @@ msgstr "盘口"
 
 msgid "Borders"
 msgstr "边框"
+
+msgid "Bot token"
+msgstr "机器人令牌"
 
 msgid "Bought"
 msgstr "买入"
@@ -1153,6 +1189,9 @@ msgstr "图表开在单独的窗口"
 msgid "Charts, scripts and backtests. All on your own machine."
 msgstr "图表、脚本和回测，全在你自己的电脑上。"
 
+msgid "Chat id"
+msgstr "聊天 ID"
+
 msgid "Chats"
 msgstr "对话"
 
@@ -1164,6 +1203,9 @@ msgstr "检查更新"
 
 msgid "Check for updates when Opentern starts"
 msgstr "Opentern 启动时检查更新"
+
+msgid "Check that both screens show this code."
+msgstr "请确认两个屏幕显示的是同一个代码。"
 
 #, message
 msgid "Check {0}"
@@ -1191,8 +1233,14 @@ msgstr "今日涨跌%"
 msgid "Children's Day"
 msgstr "儿童节"
 
+msgid "Chime"
+msgstr "钟声"
+
 msgid "Choose a Fib's levels with Levels on its bar, and save any drawing's style as a template."
 msgstr "在 Fib 工具栏上点「价位」选择它的价位，并可把任何绘图的样式存为模板。"
+
+msgid "Choose a device"
+msgstr "选择设备"
 
 msgid "Choose a scripts folder"
 msgstr "选择脚本文件夹"
@@ -1248,6 +1296,9 @@ msgstr "清除缓存"
 msgid "Clear everything?"
 msgstr "全部清除？"
 
+msgid "Clear filters"
+msgstr "清除筛选"
+
 msgid "Clear history"
 msgstr "清除历史"
 
@@ -1299,6 +1350,9 @@ msgstr "仅已收盘的 K 线"
 #, message
 msgid "Closed {0}."
 msgstr "已平仓 {0}。"
+
+msgid "Closer to TradingView"
+msgstr "更接近 TradingView"
 
 msgid "Closes {0}"
 msgstr "{0} 收市"
@@ -1394,8 +1448,14 @@ msgstr "连接中"
 msgid "Connecting directly until it's back. Check that it's running, or set a proxy in Settings → Data providers."
 msgstr "恢复之前将直接连接。请检查它是否在运行，或在 设置 → 数据提供商 中设置代理。"
 
+msgid "Connecting to {name}"
+msgstr "正在连接 {name}"
+
 msgid "Connection dropped, trying again"
 msgstr "连接已中断，正在重试"
+
+msgid "Connection refused"
+msgstr "连接被拒绝"
 
 msgid "Connors RSI"
 msgstr "康纳斯 RSI"
@@ -1461,6 +1521,13 @@ msgstr "暂时无法检查更新，请稍后再试。"
 msgid "Couldn't check. Make sure you are connected to the internet."
 msgstr "无法检查。请确认已连接互联网。"
 
+msgid "Couldn't connect"
+msgstr "无法连接"
+
+#, message
+msgid "Couldn't connect to {name}. Check that both are on the same network, then try again."
+msgstr "无法连接到 {name}。请确认两台设备在同一网络中，然后重试。"
+
 #, message
 msgid "Couldn't connect. Check your internet connection."
 msgstr "无法连接。请检查网络连接。"
@@ -1501,6 +1568,10 @@ msgid "Couldn't make the folder: {e}"
 msgstr "无法创建文件夹：{e}"
 
 #, message
+msgid "Couldn't make this device's key."
+msgstr "无法创建此设备的密钥。"
+
+#, message
 msgid "Couldn't move it: {e}"
 msgstr "无法移动：{e}"
 
@@ -1511,6 +1582,13 @@ msgstr "无法打开剪贴板：{e}"
 #, message
 msgid "Couldn't paste it: {e}"
 msgstr "无法粘贴：{e}"
+
+msgid "Couldn't play the sound"
+msgstr "无法播放声音"
+
+#, message
+msgid "Couldn't play the sound: {e}"
+msgstr "无法播放声音：{e}"
 
 #, message
 msgid "Couldn't reach Yahoo."
@@ -1566,6 +1644,9 @@ msgstr "无法保存到钥匙串：{e}"
 msgid "Couldn't save: {e}"
 msgstr "无法保存：{e}"
 
+msgid "Couldn't send"
+msgstr "无法发送"
+
 #, message
 msgid "Couldn't set Opentern to start at login: {e}"
 msgstr "无法将 Opentern 设为登录时启动：{e}"
@@ -1587,6 +1668,9 @@ msgstr "无法更新：{0}。点击重试。"
 #, message
 msgid "Couldn't update: {e}"
 msgstr "无法更新：{e}"
+
+msgid "Couldn't use the local network."
+msgstr "无法使用本地网络。"
 
 msgid "Count in the index"
 msgstr "计入指数"
@@ -1733,6 +1817,9 @@ msgstr "12月"
 msgid "December"
 msgstr "十二月"
 
+msgid "Decline"
+msgstr "拒绝"
+
 msgid "Declined"
 msgstr "已拒绝"
 
@@ -1741,6 +1828,9 @@ msgstr "更分明的层次、纤细的边框、更清新的绿色，对话框、
 
 msgid "Default"
 msgstr "默认"
+
+msgid "Default ({0})"
+msgstr "默认（{0}）"
 
 msgid "Default for new tabs"
 msgstr "新标签页的默认模板"
@@ -2319,8 +2409,11 @@ msgstr "填充"
 msgid "Fill in every field first."
 msgstr "请先填写所有字段。"
 
-msgid "Fill in the SMTP server, your address and where to send, or turn email off."
-msgstr "请填写 SMTP 服务器、你的地址和收件人，或关闭邮件。"
+msgid "Fill in the SMTP server, your address and where to send."
+msgstr "请填写 SMTP 服务器、你的地址和收件地址。"
+
+msgid "Fill on real prices"
+msgstr "按真实价格成交"
 
 msgid "Fill orders on bar close"
 msgstr "在 K 线收盘时成交"
@@ -2328,12 +2421,21 @@ msgstr "在 K 线收盘时成交"
 msgid "Fills"
 msgstr "填充"
 
+msgid "Fills orders on past bars along the smaller bars inside them, as TradingView's bar magnifier does"
+msgstr "在历史K线上按照其内部更小的K线成交订单，与 TradingView 的 K线放大器相同"
+
 msgid "Filter"
 msgstr "筛选"
+
+msgid "Filters in symbol search"
+msgstr "品种搜索中的筛选"
 
 #, message
 msgid "Find files: {0}"
 msgstr "查找文件：{0}"
+
+msgid "Findable by trusted devices"
+msgstr "允许受信任的设备发现"
 
 msgid "First trade"
 msgstr "首笔交易"
@@ -2376,6 +2478,9 @@ msgstr "预测与测量工具"
 
 msgid "Forex"
 msgstr "外汇"
+
+msgid "Forget"
+msgstr "移除"
 
 msgid "Forward one bar"
 msgstr "前进一根 K 线"
@@ -2466,6 +2571,9 @@ msgstr "几何图形"
 msgid "Get an alert when a price moves by a percentage within a few bars, or set one alert on every symbol in a watchlist. Pick Change in % or Every symbol in."
 msgstr "价格在几根 K 线内涨跌达到某个百分比时提醒你，或为自选列表中的每个品种设一个警报。选择“涨跌幅 (%)”，或在品种处选一个自选列表。"
 
+msgid "Getting your data ready"
+msgstr "正在准备你的数据"
+
 msgid "GitHub couldn't be reached. Check your connection and try again."
 msgstr "无法连接 GitHub。请检查网络连接后重试。"
 
@@ -2525,6 +2633,9 @@ msgstr ""
 
 msgid "Hangul Proclamation Day"
 msgstr "韩文日"
+
+msgid "Harp"
+msgstr "轻音"
 
 msgid "Head"
 msgstr "头部"
@@ -2633,6 +2744,9 @@ msgstr "水平工具栏"
 
 msgid "Horz grid lines"
 msgstr "水平网格线"
+
+msgid "Host not found"
+msgstr "找不到主机"
 
 msgid "Hotlists"
 msgstr "热门榜"
@@ -2869,8 +2983,8 @@ msgstr "卡吉图"
 msgid "Keep checking alerts"
 msgstr "继续检查警报"
 
-msgid "Keep checking, even after a restart"
-msgstr "继续检查，重启后也不停"
+msgid "Keep checking, even after your computer restarts"
+msgstr "即使电脑重启后也继续检查"
 
 msgid "Keep text"
 msgstr "保留文字"
@@ -3216,6 +3330,9 @@ msgstr "已查看 {0}"
 msgid "Looked up indicators"
 msgstr "已查找指标"
 
+msgid "Looking for nearby devices"
+msgstr "正在查找附近的设备"
+
 msgid "Looking for your other device"
 msgstr "正在寻找另一台设备"
 
@@ -3389,6 +3506,9 @@ msgstr "空头保证金"
 
 msgid "Margin in use {0}{unit} · Buying power {1}{unit}"
 msgstr "已用保证金 {0}{unit} · 购买力 {1}{unit}"
+
+msgid "Marimba"
+msgstr "马林巴"
 
 msgid "Marine Day"
 msgstr "海之日"
@@ -3701,6 +3821,9 @@ msgstr "乘数 3"
 msgid "Municipal Corporation Elections (Maharashtra)"
 msgstr "市政选举（马哈拉施特拉）"
 
+msgid "Mute"
+msgstr "静音"
+
 msgid "My plan includes SIP"
 msgstr "我的套餐包含 SIP"
 
@@ -3776,6 +3899,9 @@ msgstr "新建账户"
 
 msgid "New chat"
 msgstr "新对话"
+
+msgid "New device? On it, open Export and import → Import → Receive."
+msgstr "新设备？请在该设备上打开 导出与导入 → 导入 → 接收。"
 
 msgid "New folder"
 msgstr "新建文件夹"
@@ -3890,6 +4016,9 @@ msgstr "暂无指数"
 msgid "No lists match"
 msgstr "没有匹配的列表"
 
+msgid "No longer visible"
+msgstr "已不再可见"
+
 msgid "No matches"
 msgstr "没有匹配项"
 
@@ -3936,6 +4065,9 @@ msgstr "暂无脚本。按 + 新建。"
 
 msgid "No section"
 msgstr "无分组"
+
+msgid "No sound player found"
+msgstr "找不到声音播放器"
 
 msgid "No strategy on the chart"
 msgstr "图表上没有策略"
@@ -3985,6 +4117,9 @@ msgstr "历史周数尚不足"
 
 msgid "Not installed"
 msgstr "未安装"
+
+msgid "Not set up"
+msgstr "未设置"
 
 msgid "Not yet tried with a real account. Compare its prices with another source before relying on them."
 msgstr "尚未用真实账户验证。使用前请与其他数据源核对价格。"
@@ -4106,6 +4241,9 @@ msgstr "开"
 msgid "On Balance Volume"
 msgstr "能量潮 (OBV)"
 
+msgid "On a Heikin Ashi chart, fills orders at the real prices, not the chart's"
+msgstr "在平均K线图上按真实价格成交订单，而不是图表上的价格"
+
 msgid "On a network that blocks market data, add a proxy in Settings → Data providers, or Opentern uses your computer's. A red notice shows if it stops answering."
 msgstr "如果网络屏蔽了行情数据，可在 设置 → 数据提供商 中添加代理，或由 Opentern 使用电脑的代理。代理无响应时会显示红色提示。"
 
@@ -4115,8 +4253,14 @@ msgstr "在图表上"
 msgid "On the line"
 msgstr "线上"
 
+msgid "On your other device, open Export and import → Send to another device."
+msgstr "在另一台设备上打开 导出与导入 → 发送到另一台设备。"
+
 msgid "OnBalanceVolume"
 msgstr "能量潮 (OBV)"
+
+msgid "Once"
+msgstr "一次"
 
 msgid "Once per bar"
 msgstr "每根 K 线一次"
@@ -4362,6 +4506,12 @@ msgstr ""
 msgid "Paid between longs and shorts at the countdown's end. Positive: longs pay shorts."
 msgstr "倒计时结束时在多空之间支付。为正时多头付给空头。"
 
+msgid "Pair"
+msgstr "配对"
+
+msgid "Pair with {name}?"
+msgstr "与 {name} 配对？"
+
 msgid "Paper Trading"
 msgstr "模拟交易"
 
@@ -4409,11 +4559,11 @@ msgstr "粘贴图片"
 msgid "Paste it anywhere."
 msgstr "可粘贴到任何地方。"
 
-msgid "Paste the email password (an app password), or turn email off."
-msgstr "请粘贴邮箱密码（应用专用密码），或关闭邮件。"
+msgid "Paste the email password (an app password)."
+msgstr "请粘贴邮箱密码（应用专用密码）。"
 
-msgid "Paste your Telegram bot token, or turn Telegram off."
-msgstr "请粘贴 Telegram 机器人令牌，或关闭 Telegram。"
+msgid "Paste your Telegram bot token."
+msgstr "请粘贴你的 Telegram 机器人令牌。"
 
 #, message
 msgid "Pasted {dest}."
@@ -4479,15 +4629,24 @@ msgstr "表现"
 msgid "Periods"
 msgstr "周期数"
 
+msgid "Perpetual"
+msgstr "永续"
+
 msgid "Pick a date"
 msgstr "选择日期"
 
 msgid "Pick a symbol"
 msgstr "选择一个代码"
 
+msgid "Pick a tone, how many times it plays and how loud in Settings → Notifications. It works even with notifications off, and closing the alert's card stops it."
+msgstr "在 设置 → 通知 中选择提示音、播放次数和音量。即使关闭通知也会响，关闭警报卡片即可停止。"
+
 #, message
 msgid "Pick at least one input to optimize."
 msgstr "请至少选择一个要优化的参数。"
+
+msgid "Pick exchanges, and Spot or Perpetual for coins, beside the tabs. Search remembers them for next time."
+msgstr "在标签旁选择交易所，币种还可选现货或永续。搜索会记住它们，下次直接使用。"
 
 msgid "Pick the markets to follow"
 msgstr "选择要关注的市场"
@@ -4501,6 +4660,9 @@ msgstr "选择你的代理"
 msgid "Pick your first chart"
 msgstr "选择你的第一张图表"
 
+msgid "Pine functions in loops, one-cancels-the-other orders and Heikin Ashi fills match TradingView, and alerts no longer fire on a late price."
+msgstr "循环中的 Pine 函数、二择一委托单以及平均 K 线上的成交都与 TradingView 一致，警报也不再因迟到的价格而触发。"
+
 msgid "Pine inputs as on TradingView"
 msgstr "与 TradingView 一样的 Pine 输入"
 
@@ -4509,6 +4671,9 @@ msgstr "与 TradingView 一致的 Pine 绘图"
 
 msgid "Pine, Luau and JavaScript scripts stay sealed inside Opentern. They are safer alternatives."
 msgstr "Pine、Luau 和 JavaScript 脚本被隔离在 Opentern 内，是更安全的选择。"
+
+msgid "Ping"
+msgstr "短音"
 
 msgid "Pink"
 msgstr "粉色"
@@ -5017,6 +5182,9 @@ msgstr "砖形图"
 msgid "Reopen closed workspace"
 msgstr "重新打开已关闭的工作区"
 
+msgid "Repeat"
+msgstr "重复"
+
 msgid "Replace"
 msgstr "替换"
 
@@ -5080,6 +5248,9 @@ msgstr "敬老日"
 
 msgid "Restart Opentern"
 msgstr "重启 Opentern"
+
+msgid "Restarting"
+msgstr "正在重启"
 
 msgid "Restore factory defaults"
 msgstr "恢复出厂默认值"
@@ -5302,6 +5473,9 @@ msgstr "已保存 {file}。"
 msgid "Saved."
 msgstr "已保存。"
 
+msgid "Saving a backup"
+msgstr "正在保存备份"
+
 msgid "Scale and more"
 msgstr "刻度及更多"
 
@@ -5401,6 +5575,9 @@ msgstr "秒"
 msgid "Secret key"
 msgstr "私密密钥"
 
+msgid "Secure connection failed"
+msgstr "安全连接失败"
+
 msgid "See your price alerts as lines on the chart and drag one to move its alert. Turn them on in Chart settings → Scales and lines."
 msgstr "把价格提醒显示为图表上的线，拖动一条线即可移动其提醒。在图表设置 → 坐标轴和线中开启。"
 
@@ -5431,20 +5608,35 @@ msgstr "发送"
 msgid "Send a test email"
 msgstr "发送测试邮件"
 
+msgid "Send a test message"
+msgstr "发送测试消息"
+
 msgid "Send to"
 msgstr "发送到"
+
+msgid "Send to a nearby device"
+msgstr "发送到附近的设备"
 
 msgid "Send to another device"
 msgstr "发送到另一台设备"
 
+msgid "Sending"
+msgstr "正在发送"
+
+msgid "Sending to {name}"
+msgstr "正在发送到 {name}"
+
 msgid "Sending to {peer}"
 msgstr "正在发送到 {peer}"
 
-msgid "Sending…"
-msgstr "正在发送…"
+msgid "Sent to {name}"
+msgstr "已发送到 {name}"
 
 msgid "Sent to {peer}"
 msgstr "已发送到 {peer}"
+
+msgid "Sent. Check Telegram."
+msgstr "已发送。请查看 Telegram。"
 
 msgid "Sent. Check your inbox."
 msgstr "已发送，请查看收件箱。"
@@ -5464,11 +5656,26 @@ msgstr "时段"
 msgid "Session Volume Profile"
 msgstr "时段成交量分布"
 
+msgid "Set up Telegram in Settings → Notifications first."
+msgstr "请先在 设置 → 通知 中设置 Telegram。"
+
+msgid "Set up Telegram in Settings → Notifications."
+msgstr "请在 设置 → 通知 中设置 Telegram。"
+
+msgid "Set up email in Settings → Notifications first."
+msgstr "请先在 设置 → 通知 中设置邮件。"
+
+msgid "Set up email in Settings → Notifications."
+msgstr "请在 设置 → 通知 中设置邮件。"
+
 msgid "Settings"
 msgstr "设置"
 
 msgid "Settings → Drawings sets how new drawings look. Right-click the chart for a quick menu."
 msgstr "设置 → 绘图决定新绘图的样子。右键点击图表打开快捷菜单。"
+
+msgid "Settings → Export and import shows the Opentern apps near you. Pair once, then click one to send your workspace, no code needed."
+msgstr "设置 → 导出与导入 会显示你附近的 Opentern 应用。配对一次后，点击其中一个即可发送你的工作区，无需代码。"
 
 msgid "Settings → Export and import → Import → Receive"
 msgstr "设置 → 导出与导入 → 导入 → 接收"
@@ -5741,6 +5948,9 @@ msgstr "拆股或送股"
 
 msgid "Sports Day"
 msgstr "体育日"
+
+msgid "Spot"
+msgstr "现货"
 
 msgid "Spread {0}"
 msgstr "价差 {0}"
@@ -6057,12 +6267,6 @@ msgstr "齿线偏移"
 msgid "Telegram"
 msgstr ""
 
-msgid "Telegram bot token"
-msgstr "Telegram 机器人令牌"
-
-msgid "Telegram chat id"
-msgstr "Telegram 聊天 ID"
-
 msgid "Template"
 msgstr "模板"
 
@@ -6341,6 +6545,9 @@ msgstr "时间"
 msgid "Time Weighted Average Price"
 msgstr "时间加权平均价"
 
+msgid "Timed out"
+msgstr "超时"
+
 msgid "Timeframe"
 msgstr "时间周期"
 
@@ -6367,6 +6574,9 @@ msgstr "东京"
 
 msgid "Tomorrow"
 msgstr "明天"
+
+msgid "Tone"
+msgstr "提示音"
 
 msgid "Too many wrong codes. Start again."
 msgstr "错误代码过多，请重新开始。"
@@ -6485,6 +6695,18 @@ msgstr "真实波幅"
 msgid "True Strength Index"
 msgstr "真实强弱指数"
 
+msgid "Trust"
+msgstr "信任"
+
+msgid "Trust {peer}?"
+msgstr "信任 {peer}？"
+
+msgid "Trusted devices on this network can send to this one while Opentern is open. Nothing else can see it."
+msgstr "Opentern 打开时，此网络上受信任的设备可以发送到这里。其他设备都看不到它。"
+
+msgid "Trusted {when}"
+msgstr "{when} 起受信任"
+
 msgid "Try again"
 msgstr "重试"
 
@@ -6493,6 +6715,9 @@ msgstr "周二"
 
 msgid "Tuesday"
 msgstr "星期二"
+
+msgid "Turn on Bar magnifier in a strategy's Properties and its stops and limits fill along the smaller bars inside each bar, as on TradingView."
+msgstr "在策略的属性中打开K线放大器，它的止损和限价单会沿着每根K线内的更小K线成交，与 TradingView 相同。"
 
 msgid "Turn on to trade from the ladder (paper only)"
 msgstr "开启后可从价格阶梯交易（仅模拟）"
@@ -6541,6 +6766,9 @@ msgstr "联邦预算特别时段"
 
 msgid "Unrealized"
 msgstr "未实现"
+
+msgid "Until I stop it"
+msgstr "直到我停止"
 
 msgid "Untitled"
 msgstr "未命名"
@@ -6655,6 +6883,9 @@ msgstr "使用指数均线"
 msgid "Use Google's Antigravity CLI beside Claude and Codex. It runs your own agy with your own sign-in, sees the chart and uses the same tools."
 msgstr "在 Claude 和 Codex 旁使用 Google 的 Antigravity CLI。它用你自己的登录运行你自己的 agy，能看到图表并使用相同的工具。"
 
+msgid "Use an OTP instead"
+msgstr "改用一次性验证码"
+
 msgid "Use an address like socks5://127.0.0.1:7890 or http://127.0.0.1:7890"
 msgstr "请使用类似 socks5://127.0.0.1:7890 或 http://127.0.0.1:7890 的地址"
 
@@ -6758,6 +6989,9 @@ msgstr "按周期显示"
 msgid "Visible Average Price"
 msgstr "可见平均价"
 
+msgid "Visible as {0}"
+msgstr "显示为 {0}"
+
 msgid "Vol {0}"
 msgstr "成交量 {0}"
 
@@ -6811,6 +7045,15 @@ msgstr "正在等待另一台设备"
 
 msgid "Waiting for your answer"
 msgstr "正在等待你的回答"
+
+msgid "Waiting for {name}"
+msgstr "正在等待 {name}"
+
+msgid "Waiting for {name} to accept"
+msgstr "正在等待 {name} 接受"
+
+msgid "Waiting for {peer}"
+msgstr "正在等待 {peer}"
 
 msgid "Waiting to buy"
 msgstr "等待买入"
@@ -6900,6 +7143,9 @@ msgstr "新功能"
 msgid "When Opentern is closed"
 msgstr "Opentern 关闭时"
 
+msgid "When a webhook, Telegram message or email doesn't go through, the alert's row says why until it works again."
+msgstr "当 Webhook、Telegram 消息或邮件没有送达时，警报所在行会显示原因，直到恢复正常。"
+
 msgid "When it's"
 msgstr "条件"
 
@@ -6911,6 +7157,9 @@ msgstr "保存绘图模板时勾选“保留文字”，应用时文字也会一
 
 msgid "Whit Monday"
 msgstr "圣灵降临节星期一"
+
+msgid "Why an alert didn't arrive"
+msgstr "警报为何没有送达"
 
 msgid "Wick"
 msgstr "影线"
@@ -7491,6 +7740,13 @@ msgstr "剩余 {left}"
 msgid "{m}-minute limit"
 msgstr "{m} 分钟限额"
 
+msgid "{name} declined"
+msgstr "{name} 已拒绝"
+
+#, message
+msgid "{name} didn't trust this device."
+msgstr "{name} 未信任此设备。"
+
 #, message
 msgid "{name} isn't signed in. Run {cmd} in a terminal once to sign in, then try again."
 msgstr "{name} 未登录。请在终端运行一次 {cmd} 登录，然后重试。"
@@ -7520,6 +7776,9 @@ msgstr "{n} 天"
 msgid "{n} drawings"
 msgstr "{n} 个绘图"
 
+msgid "{n} exchanges"
+msgstr "{n} 个交易所"
+
 msgid "{n} hours"
 msgstr "{n} 小时"
 
@@ -7535,6 +7794,9 @@ msgstr "{n} 秒"
 msgid "{n} symbols"
 msgstr "{n} 个品种"
 
+msgid "{n} times"
+msgstr "{n} 次"
+
 msgid "{n} weeks"
 msgstr "{n} 周"
 
@@ -7543,6 +7805,9 @@ msgstr "{n}{plus} 年"
 
 msgid "{n}{plus} yrs"
 msgstr "{n}{plus} 年"
+
+msgid "{peer} stopped sending"
+msgstr "{peer} 已停止发送"
 
 msgid "{p} runs of {combos} combinations on the chart's {n} bars."
 msgstr "在图表的 {n} 根 K 线上，从 {combos} 种组合中运行 {p} 次。"

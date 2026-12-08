@@ -32,11 +32,13 @@ const SYMBOL_LIMIT: usize = 512;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct HistoryRequest {
     pub symbol: Option<String>,
+    pub ring: Option<i64>,
 }
 
 impl HistoryRequest {
     pub fn for_symbol(symbol: &str) -> Self {
         Self {
+            ring: None,
             symbol: (!symbol.is_empty()
                 && symbol.len() <= SYMBOL_LIMIT
                 && symbol == symbol.trim()
@@ -59,17 +61,25 @@ impl HistoryRequest {
     }
 
     fn payload(&self) -> Option<String> {
-        self.symbol
-            .as_deref()
-            .map(|s| percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string())
+        let symbol = self.symbol.as_deref()?;
+        let mut payload = percent_encoding::utf8_percent_encode(symbol, percent_encoding::NON_ALPHANUMERIC).to_string();
+        if let Some(id) = self.ring {
+            payload.push_str(&format!("?ring={id}"));
+        }
+        Some(payload)
     }
 
     fn from_payload(payload: &str) -> Option<Self> {
-        if payload.len() > 3 * SYMBOL_LIMIT {
+        let (symbol, ring) = match payload.split_once("?ring=") {
+            Some((symbol, value)) => (symbol, Some(value.parse::<i64>().ok().filter(|n| *n > 0)?)),
+            None => (payload, None),
+        };
+        if symbol.len() > 3 * SYMBOL_LIMIT {
             return None;
         }
-        let decoded = percent_encoding::percent_decode_str(payload).decode_utf8().ok()?;
-        let request = Self::for_symbol(&decoded);
+        let decoded = percent_encoding::percent_decode_str(symbol).decode_utf8().ok()?;
+        let mut request = Self::for_symbol(&decoded);
+        request.ring = ring;
         request
             .payload()
             .filter(|p| p.eq_ignore_ascii_case(payload))
@@ -222,7 +232,12 @@ mod tests {
             let request = HistoryRequest::for_symbol(symbol);
             let uri = request.uri();
             assert!(!uri.contains('&'));
-            assert_eq!(HistoryRequest::from_uri(&uri), Some(request));
+            assert_eq!(HistoryRequest::from_uri(&uri), Some(request.clone()));
+            let ringing = HistoryRequest {
+                ring: Some(42),
+                ..request
+            };
+            assert_eq!(HistoryRequest::from_uri(&ringing.uri()), Some(ringing));
         }
         assert_eq!(
             HistoryRequest::from_uri("opentern-alert:history"),
@@ -232,6 +247,7 @@ mod tests {
             "opentern-alert:history/",
             "opentern-alert:history/BTC%0AUSDT",
             "opentern-alert:history/%GG",
+            "opentern-alert:history/NVDA?ring=-1",
             "https://example.test",
         ] {
             assert_eq!(HistoryRequest::from_uri(invalid), None);

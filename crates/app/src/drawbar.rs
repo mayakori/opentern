@@ -1431,6 +1431,111 @@ mod tests {
         assert!(hl.pts.len() >= 3, "{}", hl.pts.len());
     }
 
+    /// Moving a Long position by its body shows its entry across the chart
+    /// and on the price scale; letting go takes both away. Dragging one of
+    /// its points doesn't (the crosshair marks that point already).
+    #[test]
+    fn dragging_a_position_shows_its_entry_on_the_scale() {
+        let mut d = Driver::new("position-drag-entry");
+        d.pick(Tool::LongPosition);
+        d.click(d.at(0.4, 0.5));
+        d.key(Key::Escape, Modifiers::NONE);
+        let id = d.app.chart.drawings.last().expect("placed").id;
+        let decimals = d.app.chart.precision();
+        let entry = |d: &Driver| d.app.chart.drawings.iter().find(|x| x.id == id).unwrap().pts[0].p;
+        let shown = |d: &mut Driver, p: f64| {
+            let text = crate::format::price(p, decimals);
+            d.texts().contains(&text)
+        };
+        let before = entry(&d);
+        // The pointer away, so the crosshair's own scale tag isn't the entry.
+        d.move_to(d.at(0.95, 0.05));
+        assert!(!shown(&mut d, before), "no entry tag before the drag");
+        // Press on the body (inside its target zone), move, and look mid-drag.
+        let from = d.at(0.4, 0.5) + egui::vec2(12.0, -6.0);
+        d.move_to(from);
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        d.frame(vec![button(from, true)]);
+        let mut at = from;
+        for _ in 0..8 {
+            at += egui::vec2(0.0, 6.0);
+            d.frame(vec![Event::PointerMoved(at)]);
+        }
+        assert_eq!(d.app.chart_ui.draw.dragging_body(), Some(id), "dragging it");
+        let now = entry(&d);
+        assert!(now < before, "dragged down: {now} vs {before}");
+        assert!(shown(&mut d, now), "its entry on the scale while dragged");
+        // Let go: the tag goes.
+        d.frame(vec![button(at, false)]);
+        d.frame(vec![]);
+        assert_eq!(d.app.chart_ui.draw.dragging_body(), None);
+        let after = entry(&d);
+        assert!(!shown(&mut d, after), "gone once let go");
+    }
+
+    /// The `position:drag` still only looks moved: its entry is on the
+    /// scale, yet the chart pans as usual, and the first press lets it go.
+    #[test]
+    fn a_held_position_for_a_still_is_only_a_look() {
+        let mut d = Driver::new("position-still-hold");
+        d.pick(Tool::LongPosition);
+        d.click(d.at(0.4, 0.5));
+        d.key(Key::Escape, Modifiers::NONE);
+        let id = d.app.chart.drawings.last().expect("placed").id;
+        let entry = crate::format::price(
+            d.app.chart.drawings.iter().find(|x| x.id == id).unwrap().pts[0].p,
+            d.app.chart.precision(),
+        );
+        d.move_to(d.at(0.95, 0.05));
+        d.app.chart_ui.draw.hold_for_still(id);
+        d.frame(vec![]);
+        assert!(d.texts().contains(&entry), "its entry on the scale");
+        assert!(!d.app.chart_ui.draw.busy(), "no drag under way");
+        // A drag on an empty spot pans the chart and lets the still go.
+        let right = d.app.chart.view.right;
+        d.drag(d.at(0.3, 0.92), d.at(0.1, 0.92));
+        assert!(d.app.chart.view.right > right, "the chart panned");
+        assert_eq!(d.app.chart_ui.draw.dragging_body(), None);
+        d.move_to(d.at(0.95, 0.05));
+        assert!(!d.texts().contains(&entry), "its entry gone from the scale");
+    }
+
+    /// Dragging a position's entry point moves it without the body drag's
+    /// entry line: the crosshair already marks the point being dragged.
+    #[test]
+    fn dragging_a_positions_point_is_not_a_body_drag() {
+        let mut d = Driver::new("position-drag-point");
+        d.pick(Tool::LongPosition);
+        let at = d.at(0.4, 0.5);
+        d.click(at);
+        d.key(Key::Escape, Modifiers::NONE);
+        let id = d.app.chart.drawings.last().expect("placed").id;
+        let entry = |d: &Driver| d.app.chart.drawings.iter().find(|x| x.id == id).unwrap().pts[0].p;
+        let before = entry(&d);
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        // Press on the entry's handle (where the click put it) and pull down.
+        d.move_to(at);
+        d.frame(vec![button(at, true)]);
+        let mut p = at;
+        for _ in 0..8 {
+            p += egui::vec2(0.0, 6.0);
+            d.frame(vec![Event::PointerMoved(p)]);
+        }
+        assert!(entry(&d) < before, "the entry moved: {} vs {before}", entry(&d));
+        assert_eq!(d.app.chart_ui.draw.dragging_body(), None, "a point, not the body");
+        d.frame(vec![button(p, false)]);
+    }
+
     /// A panel left open closes with the selection: selecting the drawing
     /// again shows its bar with every panel shut.
     #[test]

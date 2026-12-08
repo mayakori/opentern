@@ -19,6 +19,8 @@ pub struct Driver {
     /// Keys held down for the next frames (Ctrl to add to a selection).
     pub mods: Modifiers,
     sent_mods: Modifiers,
+    /// The mouse cursor the last `frame` asked for.
+    pub cursor: egui::CursorIcon,
 }
 
 impl Driver {
@@ -56,6 +58,7 @@ impl Driver {
             screen: vec2(1400.0, 900.0),
             mods: Modifiers::NONE,
             sent_mods: Modifiers::NONE,
+            cursor: egui::CursorIcon::Default,
         };
         d.wait(|a| !a.chart.bars.is_empty());
         d
@@ -82,6 +85,7 @@ impl Driver {
             app.frame(ui)
         });
         out.textures_delta.clear();
+        self.cursor = out.platform_output.cursor_icon;
     }
 
     /// Runs a frame and returns every piece of text it painted.
@@ -543,7 +547,8 @@ mod tests {
         let mut sel = d.app.chart_ui.draw.all_selected();
         sel.sort();
         assert_eq!(sel, vec![ids[0], ids[1]], "Ctrl adds");
-        assert!(d.text_rect(&trf!("{} drawings", 2)).is_some(), "the bar counts them");
+        let n = 2;
+        assert!(d.text_rect(&trf!("{n} drawings")).is_some(), "the bar counts them");
 
         // Dragging one moves both; the third stays.
         let before: Vec<f64> = ids.iter().map(|&i| price(&d, i)).collect();
@@ -1911,6 +1916,40 @@ mod tests {
         assert_eq!(d.app.panics, 0);
     }
 
+    /// A strategy with `use_bar_magnifier` asks for the chart symbol's
+    /// lower timeframe (10 minutes on the hourly chart); once it's in, the
+    /// strategy runs again, its fills along those bars (issue #51).
+    #[test]
+    fn the_bar_magnifier_fetches_the_lower_timeframe() {
+        let mut d = Driver::new("magnifier");
+        assert_eq!(d.app.chart.tf.label(), "1h");
+        let dir = d.app.scripts_dir();
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("mag.pine"),
+            "//@version=6\nstrategy(\"Mag\", use_bar_magnifier = true)\nf = ta.sma(close, 5)\ns = ta.sma(close, 20)\n\
+             if ta.crossover(f, s)\n    strategy.entry(\"L\", strategy.long)\nstrategy.exit(\"X\", \"L\", profit = 50, loss = 50)\nplot(f)\n",
+        )
+        .unwrap();
+        d.app.add_script("mag.pine");
+        let key = opentern_pine::feed_key(&d.app.chart.symbol.id, opentern_core::Timeframe::parse("10").unwrap());
+        d.wait(|a| a.feeds.read().unwrap().contains_key(&key));
+        // Run again with the feed in: nothing more wanted, trades made.
+        d.wait(|a| {
+            a.chart.studies.iter().any(|s| {
+                s.inst
+                    .latest_state()
+                    .and_then(|st| st.downcast_ref::<opentern_pine::PineStudy>())
+                    .is_some_and(|p| {
+                        p.wanted().is_empty()
+                            && p.read_feeds().iter().any(|(_, tf)| tf.label() == "10m")
+                            && p.broker().is_some_and(|b| !b.trades.is_empty())
+                    })
+            })
+        });
+        assert_eq!(d.app.panics, 0);
+    }
+
     /// The bundled script keeps its immediate symbol search and applies
     /// the chosen symbol on confirmation, before its first chart run.
     #[test]
@@ -2047,7 +2086,13 @@ mod tests {
             d.frame(vec![]);
         }
         let texts = d.texts();
-        for name in ["Trades on chart", "Signal labels", "Quantity"] {
+        for name in [
+            "Trades on chart",
+            "Signal labels",
+            "Quantity",
+            "Bar magnifier",
+            "Fill on real prices",
+        ] {
             assert!(texts.iter().any(|t| t == name), "missing {name}: {texts:?}");
         }
         // At the bottom of the form: scroll to it, then its switch, right
@@ -2514,7 +2559,7 @@ mod formula_tests {
         d.key(Key::Tab, Modifiers::NONE);
         d.frame(vec![]);
         let filter = |d: &Driver| match &d.app.modal {
-            Some(Modal::Symbol(s)) => s.filter,
+            Some(Modal::Symbol(s)) => s.filter.kind,
             _ => panic!("search closed"),
         };
         assert_eq!(filter(&d), Some(opentern_core::AssetKind::Crypto));
@@ -2559,6 +2604,86 @@ mod formula_tests {
                 }
             }
         }
+    }
+
+    /// Search's filter narrows what comes back (the worker filters before
+    /// it cuts the list short), is kept for the next search, and drops an
+    /// exchange that doesn't go with a new kind.
+    #[test]
+    fn the_search_filter_narrows_and_is_kept() {
+        use crate::dialogs::{Modal, SymbolSearch};
+        use opentern_core::{AssetKind, SearchFilter};
+        let mut d = Driver::new("search-filter");
+        d.app.modal = Some(Modal::Symbol(SymbolSearch::new("A")));
+        d.frame(vec![]);
+        let nasdaq = SearchFilter {
+            kind: Some(AssetKind::Stock),
+            exchanges: vec!["NASDAQ".into()],
+            perp: None,
+        };
+        if let Some(Modal::Symbol(s)) = &mut d.app.modal {
+            s.filter = nasdaq.clone();
+        }
+        d.frame(vec![]);
+        d.wait(|a| matches!(&a.modal, Some(Modal::Symbol(s)) if s.got == s.seq && !s.results.is_empty()));
+        let Some(Modal::Symbol(s)) = &d.app.modal else {
+            unreachable!()
+        };
+        assert!(
+            s.results.iter().all(|r| nasdaq.admits(r)),
+            "{:?}",
+            s.results.iter().map(|r| &r.id).collect::<Vec<_>>()
+        );
+        assert_eq!(d.app.search_filter(), nasdaq, "the filter wasn't kept");
+        // The next search starts with it.
+        d.app.modal = Some(Modal::Symbol(SymbolSearch::new("")));
+        d.frame(vec![]);
+        let filter = |d: &Driver| match &d.app.modal {
+            Some(Modal::Symbol(s)) => s.filter.clone(),
+            _ => panic!("search closed"),
+        };
+        assert_eq!(filter(&d), nasdaq);
+        // Tab to Funds keeps NASDAQ; back past Stocks to Crypto drops it.
+        d.key(Key::Tab, Modifiers::NONE);
+        d.frame(vec![]);
+        assert_eq!(filter(&d).kind, Some(AssetKind::Fund));
+        assert_eq!(filter(&d).exchanges, ["NASDAQ"]);
+        d.key(Key::Tab, Modifiers::SHIFT);
+        d.frame(vec![]);
+        d.key(Key::Tab, Modifiers::SHIFT);
+        d.frame(vec![]);
+        assert_eq!(filter(&d).kind, Some(AssetKind::Crypto));
+        assert!(filter(&d).exchanges.is_empty(), "NASDAQ lists no coins");
+        assert_eq!(d.app.search_filter(), filter(&d));
+    }
+
+    /// Picked exchanges show as tags under the tabs; a tag's × shows the
+    /// pointing hand and takes off that exchange alone.
+    #[test]
+    fn a_tags_x_takes_off_its_exchange() {
+        use crate::dialogs::{Modal, SymbolSearch};
+        let mut d = Driver::new("search-tags");
+        d.app.set_search_filter(&opentern_core::SearchFilter {
+            exchanges: vec!["BINANCE".into(), "BYBIT".into()],
+            ..Default::default()
+        });
+        d.app.modal = Some(Modal::Symbol(SymbolSearch::new("")));
+        for _ in 0..5 {
+            d.frame(vec![]);
+        }
+        let texts = d.labelled_rects();
+        let tag = texts
+            .iter()
+            .find(|(t, ..)| t == "Binance")
+            .unwrap_or_else(|| panic!("no Binance tag: {texts:?}"))
+            .1;
+        // The × sits 30 px right of the name (10 px pad, 40 px of room).
+        let x = pos2(tag.right() + 16.0, tag.center().y);
+        d.move_to(x);
+        d.frame(vec![]);
+        assert_eq!(d.cursor, egui::CursorIcon::PointingHand, "no hand over the ×");
+        d.click(x);
+        assert_eq!(d.app.search_filter().exchanges, ["BYBIT"]);
     }
 
     /// The first term completes too: with the cursor back in it, Enter
@@ -3077,6 +3202,9 @@ mod formula_tests {
         assert!(d.texts().iter().any(|t| t == "Dividends"));
     }
 
+    /// Issue #46: a quote older than the live chart's last price (another
+    /// feed's, arriving late) neither moves the chart nor fires its alert,
+    /// and the watchlist shows the chart's price.
     #[test]
     fn late_regular_quote_leaves_the_soxl_premarket_chart_unchanged() {
         use opentern_core::{Bar, Symbol, Timeframe};
@@ -3109,13 +3237,13 @@ mod formula_tests {
         let initial = d.app.chart.bars.last().copied().unwrap();
 
         // Yahoo Spark's latest regular close and the intact extended-hours candle.
-        d.app.on_watchlist_quote(id.into(), 38.2, 47.62);
+        d.app.on_quote(id.into(), 38.2, 47.62);
         d.app.chart.settle();
         assert_eq!(d.app.chart.last_price(), Some(36.871));
         assert_eq!(d.app.chart.bars.last(), Some(&initial));
         assert_eq!(d.app.quotes[id].0, 36.871);
 
-        d.app.on_watchlist_quote("AMEX:SOXX".into(), 137.60, 140.0);
+        d.app.on_quote("AMEX:SOXX".into(), 137.60, 140.0);
         assert_eq!(d.app.quotes["AMEX:SOXX"].0, 137.60);
         assert_eq!(d.app.chart.bars.last(), Some(&initial));
 
@@ -3123,7 +3251,7 @@ mod formula_tests {
         let mut fresh = bar;
         fresh.close = 36.919;
         d.app.chart.apply(Event::Tick { chart, bar: fresh });
-        d.app.on_watchlist_quote(id.into(), 38.2, 47.62);
+        d.app.on_quote(id.into(), 38.2, 47.62);
         d.app.chart.settle();
         assert_eq!(d.app.chart.last_price(), Some(36.919));
         assert_eq!(d.app.chart.bars.last().unwrap().high, 36.9395);
@@ -3139,7 +3267,7 @@ mod formula_tests {
         d.app.demo = false;
         let p = d.app.chart.last_price().unwrap() * 1.01;
         let original = d.app.chart.last_price();
-        d.app.on_watchlist_quote(id.clone(), p, p);
+        d.app.on_quote(id.clone(), p, p);
         assert_eq!(
             d.app.chart.last_price(),
             original,
@@ -3155,9 +3283,77 @@ mod formula_tests {
         d.frame(vec![]);
         assert_eq!(d.app.quotes[&id].0, p);
         // A subsequent watchlist quote still follows the chart's current price.
-        d.app.on_watchlist_quote(id.clone(), p * 2.0, p);
+        d.app.on_quote(id.clone(), p * 2.0, p);
         assert_eq!(d.app.chart.last_price(), Some(p));
         assert_eq!(d.app.quotes[&id].0, p);
+    }
+
+    #[test]
+    fn a_late_quote_leaves_the_chart_and_its_alerts_alone() {
+        use opentern_engine::alerts::{Alert, Condition, Freq, Op};
+        let mut d = Driver::new("late-quote");
+        let id = d.app.chart.symbol.id.clone();
+        d.wait(|a| a.quotes.contains_key(&a.chart.symbol.id));
+        // Demo charts and quotes are separate made-up paths; as live here.
+        d.app.demo = false;
+        let p = d.app.chart.last_price().unwrap();
+        d.app.save_alert(Alert {
+            symbol: id.clone(),
+            condition: Condition::Price {
+                op: Op::Crossing,
+                value: p * 0.999,
+            },
+            freq: Freq::Once,
+            ..Alert::default()
+        });
+        d.frame(vec![]);
+        d.app.on_quote(id.clone(), p * 0.998, p);
+        for _ in 0..3 {
+            d.frame(vec![]);
+        }
+        assert_eq!(d.app.chart.last_price(), Some(p));
+        assert_eq!(d.app.quotes[&id].0, p);
+        assert!(d.app.alerts.log.is_empty(), "{:?}", d.app.alerts.log);
+        assert!(d.app.alerts.list[0].0.active);
+    }
+
+    /// A replay shows the past: price alerts and paper orders on its
+    /// symbol keep to the live price (both took the replayed bars).
+    #[test]
+    fn a_replay_fires_no_alerts_and_fills_no_paper_orders() {
+        use opentern_engine::alerts::{Alert, Condition, Freq, Op};
+        let mut d = Driver::new("replay-alerts");
+        let id = d.app.chart.symbol.id.clone();
+        d.wait(|a| a.quotes.contains_key(&a.chart.symbol.id));
+        let live = d.app.chart.last_price().unwrap();
+        // The replay starts where the price was furthest from now.
+        let n = d.app.chart.bars.len();
+        let (cut, far) = (n / 4..n - 2)
+            .map(|i| (i, d.app.chart.bars[i].close))
+            .max_by(|a, b| (a.1 - live).abs().total_cmp(&(b.1 - live).abs()))
+            .unwrap();
+        assert!((far - live).abs() > 0.0);
+        d.app.save_alert(Alert {
+            symbol: id.clone(),
+            condition: Condition::Price {
+                op: Op::Crossing,
+                value: (far + live) / 2.0,
+            },
+            freq: Freq::OncePerBar,
+            ..Alert::default()
+        });
+        for _ in 0..3 {
+            d.frame(vec![]);
+        }
+        let fired = d.app.alerts.log.len();
+        d.app.chart.replay_from(cut);
+        assert!(d.app.chart.replaying());
+        assert_eq!(d.app.chart.bars.last().unwrap().close, far);
+        for _ in 0..3 {
+            d.frame(vec![]);
+        }
+        assert_eq!(d.app.alerts.log.len(), fired, "{:?}", d.app.alerts.log);
+        assert_ne!(d.app.last_price(&id), Some(far));
     }
 
     /// Too narrow for the bottom tabs: the open one is scrolled into view,
@@ -3387,7 +3583,16 @@ mod formula_tests {
 
         // Date range sync shows the same span on charts of different widths
         // (it assumed 800 px for the leader, and didn't redo it on a resize).
+        // Both charts need their bars first (on a slow runner the second
+        // one's came after the check). One whose bars come in after the
+        // sync is on is synced once they do.
+        d.wait(|a| a.slots.iter().flatten().all(|s| !s.chart.bars.is_empty()));
+        let bars = d.app.with_slot(1, |a| std::mem::take(&mut a.chart.bars)).unwrap();
         d.app.multi.sync.date_range = true;
+        for _ in 0..4 {
+            d.frame(vec![]);
+        }
+        d.app.with_slot(1, |a| a.chart.bars = bars);
         for _ in 0..4 {
             d.frame(vec![]);
         }

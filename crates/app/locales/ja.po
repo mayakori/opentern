@@ -23,6 +23,12 @@ msgstr "「{0}」はメールアドレスではありません。"
 msgid "% of equity"
 msgstr "資産の%"
 
+msgid "%-d %b %H:%M"
+msgstr "%-m月%-d日 %H:%M"
+
+msgid "%-d %b %Y"
+msgstr "%Y年%-m月%-d日"
+
 msgid "%B %Y"
 msgstr "%Y年%-m月"
 
@@ -280,6 +286,9 @@ msgstr "上"
 msgid "Absolute"
 msgstr "絶対値"
 
+msgid "Accept and restart"
+msgstr "受け入れて再起動"
+
 msgid "Access token"
 msgstr "アクセストークン"
 
@@ -393,6 +402,9 @@ msgstr "エージェント"
 msgid "Agent panel"
 msgstr "エージェントパネル"
 
+msgid "Alarm"
+msgstr "アラーム"
+
 msgid "Alert"
 msgstr "アラート"
 
@@ -401,6 +413,9 @@ msgstr "アラートライン"
 
 msgid "Alert or line from the price scale"
 msgstr "価格スケールからアラートや水平線"
+
+msgid "Alert sounds of their own"
+msgstr "アラート独自のサウンド"
 
 msgid "Alerts"
 msgstr "アラート"
@@ -433,8 +448,14 @@ msgstr "全バー"
 msgid "All caught up"
 msgstr "すべて確認済み"
 
+msgid "All exchanges"
+msgstr "すべての取引所"
+
 msgid "All sectors (Esc)"
 msgstr "全セクター (Esc)"
+
+msgid "All types"
+msgstr "すべての種類"
 
 msgid "Allow"
 msgstr "許可"
@@ -701,6 +722,9 @@ msgstr ""
 msgid "BOP"
 msgstr ""
 
+msgid "Back"
+msgstr "戻る"
+
 msgid "Back to alerts"
 msgstr "アラートに戻る"
 
@@ -761,6 +785,12 @@ msgstr "足の変化値"
 msgid "Bar color"
 msgstr "バーの色"
 
+msgid "Bar magnifier"
+msgstr "バーマグニファイア"
+
+msgid "Bar magnifier for strategies"
+msgstr "ストラテジーのバーマグニファイア"
+
 msgid "Bar replay"
 msgstr "バーリプレイ"
 
@@ -796,6 +826,9 @@ msgstr "ベーシスのMAタイプ"
 
 msgid "Bayesian"
 msgstr "ベイズ"
+
+msgid "Beep"
+msgstr "ビープ"
 
 msgid "Begin"
 msgstr "始める"
@@ -860,6 +893,9 @@ msgstr "板"
 
 msgid "Borders"
 msgstr "枠線"
+
+msgid "Bot token"
+msgstr "ボットのトークン"
 
 msgid "Bought"
 msgstr "買われた"
@@ -1153,6 +1189,9 @@ msgstr "チャートを別ウィンドウに"
 msgid "Charts, scripts and backtests. All on your own machine."
 msgstr "チャート、スクリプト、バックテスト。すべて自分のマシンで。"
 
+msgid "Chat id"
+msgstr "チャット ID"
+
 msgid "Chats"
 msgstr "チャット"
 
@@ -1164,6 +1203,9 @@ msgstr "更新を確認"
 
 msgid "Check for updates when Opentern starts"
 msgstr "Openternの起動時に更新を確認"
+
+msgid "Check that both screens show this code."
+msgstr "両方の画面にこのコードが表示されていることを確認してください。"
 
 #, message
 msgid "Check {0}"
@@ -1191,8 +1233,14 @@ msgstr "本日変化%"
 msgid "Children's Day"
 msgstr "こどもの日"
 
+msgid "Chime"
+msgstr "チャイム"
+
 msgid "Choose a Fib's levels with Levels on its bar, and save any drawing's style as a template."
 msgstr "Fib のバーの「水準」で水準を選び、どの描画のスタイルもテンプレートとして保存できます。"
+
+msgid "Choose a device"
+msgstr "デバイスを選択"
 
 msgid "Choose a scripts folder"
 msgstr "スクリプトフォルダーを選択"
@@ -1248,6 +1296,9 @@ msgstr "キャッシュを消去"
 msgid "Clear everything?"
 msgstr "すべて消去しますか?"
 
+msgid "Clear filters"
+msgstr "フィルターをクリア"
+
 msgid "Clear history"
 msgstr "履歴を消去"
 
@@ -1299,6 +1350,9 @@ msgstr "確定足のみ"
 #, message
 msgid "Closed {0}."
 msgstr "{0}を決済しました。"
+
+msgid "Closer to TradingView"
+msgstr "TradingView にさらに近く"
 
 msgid "Closes {0}"
 msgstr "{0}終了"
@@ -1394,8 +1448,14 @@ msgstr "接続中"
 msgid "Connecting directly until it's back. Check that it's running, or set a proxy in Settings → Data providers."
 msgstr "復旧するまで直接接続します。起動しているか確認するか、設定 → データプロバイダーでプロキシを設定してください。"
 
+msgid "Connecting to {name}"
+msgstr "{name} に接続中"
+
 msgid "Connection dropped, trying again"
 msgstr "接続が切れました。もう一度試しています"
+
+msgid "Connection refused"
+msgstr "接続が拒否されました"
 
 msgid "Connors RSI"
 msgstr "コナーズRSI"
@@ -1461,6 +1521,13 @@ msgstr "今は更新を確認できません。後でもう一度お試しくだ
 msgid "Couldn't check. Make sure you are connected to the internet."
 msgstr "確認できませんでした。インターネット接続を確認してください。"
 
+msgid "Couldn't connect"
+msgstr "接続できませんでした"
+
+#, message
+msgid "Couldn't connect to {name}. Check that both are on the same network, then try again."
+msgstr "{name} に接続できませんでした。両方が同じネットワークにあることを確認して、もう一度お試しください。"
+
 #, message
 msgid "Couldn't connect. Check your internet connection."
 msgstr "接続できません。インターネット接続を確認してください。"
@@ -1501,6 +1568,10 @@ msgid "Couldn't make the folder: {e}"
 msgstr "フォルダーを作成できません: {e}"
 
 #, message
+msgid "Couldn't make this device's key."
+msgstr "このデバイスのキーを作成できませんでした。"
+
+#, message
 msgid "Couldn't move it: {e}"
 msgstr "移動できません: {e}"
 
@@ -1511,6 +1582,13 @@ msgstr "クリップボードを開けません: {e}"
 #, message
 msgid "Couldn't paste it: {e}"
 msgstr "貼り付けできません: {e}"
+
+msgid "Couldn't play the sound"
+msgstr "サウンドを再生できませんでした"
+
+#, message
+msgid "Couldn't play the sound: {e}"
+msgstr "サウンドを再生できませんでした: {e}"
 
 #, message
 msgid "Couldn't reach Yahoo."
@@ -1566,6 +1644,9 @@ msgstr "キーチェーンに保存できません: {e}"
 msgid "Couldn't save: {e}"
 msgstr "保存できません: {e}"
 
+msgid "Couldn't send"
+msgstr "送信できませんでした"
+
 #, message
 msgid "Couldn't set Opentern to start at login: {e}"
 msgstr "ログイン時にOpenternを起動する設定ができません: {e}"
@@ -1587,6 +1668,9 @@ msgstr "更新できません: {0}。クリックしてもう一度試してく�
 #, message
 msgid "Couldn't update: {e}"
 msgstr "更新できません: {e}"
+
+msgid "Couldn't use the local network."
+msgstr "ローカルネットワークを使用できませんでした。"
 
 msgid "Count in the index"
 msgstr "指数に含める"
@@ -1733,6 +1817,9 @@ msgstr "12月"
 msgid "December"
 msgstr "12月"
 
+msgid "Decline"
+msgstr "拒否"
+
 msgid "Declined"
 msgstr "拒否しました"
 
@@ -1741,6 +1828,9 @@ msgstr "奥行きのあるレイヤー、細い境界線、より鮮やかな緑
 
 msgid "Default"
 msgstr "既定"
+
+msgid "Default ({0})"
+msgstr "既定 ({0})"
 
 msgid "Default for new tabs"
 msgstr "新しいタブのデフォルト"
@@ -2319,8 +2409,11 @@ msgstr "塗り"
 msgid "Fill in every field first."
 msgstr "先にすべての欄を入力してください。"
 
-msgid "Fill in the SMTP server, your address and where to send, or turn email off."
-msgstr "SMTPサーバー、自分のアドレス、送信先を入力するか、メールをオフにしてください。"
+msgid "Fill in the SMTP server, your address and where to send."
+msgstr "SMTP サーバー、あなたのアドレス、送信先を入力してください。"
+
+msgid "Fill on real prices"
+msgstr "本当の価格で約定"
 
 msgid "Fill orders on bar close"
 msgstr "足の終値で注文を約定"
@@ -2328,12 +2421,21 @@ msgstr "足の終値で注文を約定"
 msgid "Fills"
 msgstr "塗り"
 
+msgid "Fills orders on past bars along the smaller bars inside them, as TradingView's bar magnifier does"
+msgstr "過去のバーの注文を、その中の小さなバーに従って約定させます（TradingView のバーマグニファイアと同じ）"
+
 msgid "Filter"
 msgstr "フィルター"
+
+msgid "Filters in symbol search"
+msgstr "銘柄検索のフィルター"
 
 #, message
 msgid "Find files: {0}"
 msgstr "ファイルを検索: {0}"
+
+msgid "Findable by trusted devices"
+msgstr "信頼したデバイスから見つけられるようにする"
 
 msgid "First trade"
 msgstr "最初のトレード"
@@ -2376,6 +2478,9 @@ msgstr "予測と計測ツール"
 
 msgid "Forex"
 msgstr "FX"
+
+msgid "Forget"
+msgstr "削除"
 
 msgid "Forward one bar"
 msgstr "1本進める"
@@ -2466,6 +2571,9 @@ msgstr "図形"
 msgid "Get an alert when a price moves by a percentage within a few bars, or set one alert on every symbol in a watchlist. Pick Change in % or Every symbol in."
 msgstr "数本のバーで価格が一定の割合だけ動いたら通知したり、ウォッチリストの全銘柄に一つのアラートを設定したりできます。「変化率 (%)」を選ぶか、銘柄にウォッチリストを選んでください。"
 
+msgid "Getting your data ready"
+msgstr "データを準備中"
+
 msgid "GitHub couldn't be reached. Check your connection and try again."
 msgstr "GitHub に接続できませんでした。接続を確認して、もう一度お試しください。"
 
@@ -2525,6 +2633,9 @@ msgstr ""
 
 msgid "Hangul Proclamation Day"
 msgstr "ハングルの日"
+
+msgid "Harp"
+msgstr "ハープ"
 
 msgid "Head"
 msgstr "ヘッド"
@@ -2633,6 +2744,9 @@ msgstr "水平ツールバー"
 
 msgid "Horz grid lines"
 msgstr "横グリッド線"
+
+msgid "Host not found"
+msgstr "ホストが見つかりません"
 
 msgid "Hotlists"
 msgstr "ホットリスト"
@@ -2869,8 +2983,8 @@ msgstr "カギ足"
 msgid "Keep checking alerts"
 msgstr "アラートの監視を続ける"
 
-msgid "Keep checking, even after a restart"
-msgstr "再起動後も監視を続ける"
+msgid "Keep checking, even after your computer restarts"
+msgstr "コンピューターを再起動した後もチェックを続ける"
 
 msgid "Keep text"
 msgstr "テキストを保持"
@@ -3216,6 +3330,9 @@ msgstr "{0}を見ました"
 msgid "Looked up indicators"
 msgstr "インジケーターを調べました"
 
+msgid "Looking for nearby devices"
+msgstr "近くのデバイスを探しています"
+
 msgid "Looking for your other device"
 msgstr "もう一方のデバイスを探しています"
 
@@ -3389,6 +3506,9 @@ msgstr "売りポジションの証拠金"
 
 msgid "Margin in use {0}{unit} · Buying power {1}{unit}"
 msgstr "使用証拠金 {0}{unit} · 買付余力 {1}{unit}"
+
+msgid "Marimba"
+msgstr "マリンバ"
 
 msgid "Marine Day"
 msgstr "海の日"
@@ -3701,6 +3821,9 @@ msgstr "倍率 3"
 msgid "Municipal Corporation Elections (Maharashtra)"
 msgstr "自治体選挙 (マハラシュトラ)"
 
+msgid "Mute"
+msgstr "ミュート"
+
 msgid "My plan includes SIP"
 msgstr "プランにSIPが含まれる"
 
@@ -3776,6 +3899,9 @@ msgstr "新しい口座"
 
 msgid "New chat"
 msgstr "新しいチャット"
+
+msgid "New device? On it, open Export and import → Import → Receive."
+msgstr "新しいデバイスの場合は、そのデバイスで エクスポートとインポート → インポート → 受信 を開いてください。"
 
 msgid "New folder"
 msgstr "新しいフォルダー"
@@ -3890,6 +4016,9 @@ msgstr "指数はまだありません"
 msgid "No lists match"
 msgstr "一致するリストはありません"
 
+msgid "No longer visible"
+msgstr "表示されなくなりました"
+
 msgid "No matches"
 msgstr "一致なし"
 
@@ -3936,6 +4065,9 @@ msgstr "スクリプトはまだありません。+を押して始めましょ�
 
 msgid "No section"
 msgstr "セクションなし"
+
+msgid "No sound player found"
+msgstr "サウンドプレーヤーが見つかりません"
 
 msgid "No strategy on the chart"
 msgstr "チャートにストラテジーがありません"
@@ -3985,6 +4117,9 @@ msgstr "まだ十分な週数の履歴がありません"
 
 msgid "Not installed"
 msgstr "未インストール"
+
+msgid "Not set up"
+msgstr "未設定"
 
 msgid "Not yet tried with a real account. Compare its prices with another source before relying on them."
 msgstr "実口座ではまだ試されていません。頼る前に別のデータ元と価格を比べてください。"
@@ -4106,6 +4241,9 @@ msgstr "オン"
 msgid "On Balance Volume"
 msgstr "オンバランスボリューム"
 
+msgid "On a Heikin Ashi chart, fills orders at the real prices, not the chart's"
+msgstr "平均足チャートでは、チャートの価格ではなく本当の価格で注文を約定させます"
+
 msgid "On a network that blocks market data, add a proxy in Settings → Data providers, or Opentern uses your computer's. A red notice shows if it stops answering."
 msgstr "マーケットデータを遮断するネットワークでは、設定 → データプロバイダーでプロキシを追加するか、コンピューターのプロキシが使われます。応答しなくなると赤い通知が出ます。"
 
@@ -4115,8 +4253,14 @@ msgstr "チャート上"
 msgid "On the line"
 msgstr "線上"
 
+msgid "On your other device, open Export and import → Send to another device."
+msgstr "もう一方のデバイスで エクスポートとインポート → 別のデバイスに送信 を開いてください。"
+
 msgid "OnBalanceVolume"
 msgstr "オンバランスボリューム"
+
+msgid "Once"
+msgstr "1 回"
 
 msgid "Once per bar"
 msgstr "足ごとに1回"
@@ -4362,6 +4506,12 @@ msgstr ""
 msgid "Paid between longs and shorts at the countdown's end. Positive: longs pay shorts."
 msgstr "カウントダウン終了時にロングとショートの間で支払われます。プラスならロングがショートに支払います。"
 
+msgid "Pair"
+msgstr "ペアリング"
+
+msgid "Pair with {name}?"
+msgstr "{name} とペアリングしますか？"
+
 msgid "Paper Trading"
 msgstr "デモ取引"
 
@@ -4409,11 +4559,11 @@ msgstr "画像を貼り付け"
 msgid "Paste it anywhere."
 msgstr "どこにでも貼り付けられます。"
 
-msgid "Paste the email password (an app password), or turn email off."
-msgstr "メールのパスワード(アプリパスワード)を貼り付けるか、メールをオフにしてください。"
+msgid "Paste the email password (an app password)."
+msgstr "メールのパスワード（アプリパスワード）を貼り付けてください。"
 
-msgid "Paste your Telegram bot token, or turn Telegram off."
-msgstr "Telegramボットのトークンを貼り付けるか、Telegramをオフにしてください。"
+msgid "Paste your Telegram bot token."
+msgstr "Telegram ボットのトークンを貼り付けてください。"
 
 #, message
 msgid "Pasted {dest}."
@@ -4479,15 +4629,24 @@ msgstr "パフォーマンス"
 msgid "Periods"
 msgstr "期間数"
 
+msgid "Perpetual"
+msgstr "無期限"
+
 msgid "Pick a date"
 msgstr "日付を選択"
 
 msgid "Pick a symbol"
 msgstr "シンボルを選択"
 
+msgid "Pick a tone, how many times it plays and how loud in Settings → Notifications. It works even with notifications off, and closing the alert's card stops it."
+msgstr "設定 → 通知で、音色、鳴らす回数、音量を選べます。通知がオフでも鳴り、アラートのカードを閉じると止まります。"
+
 #, message
 msgid "Pick at least one input to optimize."
 msgstr "最適化する入力を1つ以上選んでください。"
+
+msgid "Pick exchanges, and Spot or Perpetual for coins, beside the tabs. Search remembers them for next time."
+msgstr "タブの横で取引所を選び、暗号資産なら現物か無期限も選べます。検索は次回のために覚えておきます。"
 
 msgid "Pick the markets to follow"
 msgstr "フォローする市場を選択"
@@ -4501,6 +4660,9 @@ msgstr "エージェントを選択"
 msgid "Pick your first chart"
 msgstr "最初のチャートを選択"
 
+msgid "Pine functions in loops, one-cancels-the-other orders and Heikin Ashi fills match TradingView, and alerts no longer fire on a late price."
+msgstr "ループ内の Pine 関数、OCO 注文、平均足での約定が TradingView と一致し、遅れて届いた価格でアラートが発火することもなくなりました。"
+
 msgid "Pine inputs as on TradingView"
 msgstr "TradingView と同じ Pine の入力"
 
@@ -4509,6 +4671,9 @@ msgstr "TradingView と同じ Pine のプロット"
 
 msgid "Pine, Luau and JavaScript scripts stay sealed inside Opentern. They are safer alternatives."
 msgstr "Pine、Luau、JavaScriptのスクリプトはOpentern内に隔離されます。より安全な選択肢です。"
+
+msgid "Ping"
+msgstr "ピン"
 
 msgid "Pink"
 msgstr "ピンク"
@@ -5017,6 +5182,9 @@ msgstr "練行足"
 msgid "Reopen closed workspace"
 msgstr "閉じたワークスペースを再度開く"
 
+msgid "Repeat"
+msgstr "リピート"
+
 msgid "Replace"
 msgstr "置き換え"
 
@@ -5080,6 +5248,9 @@ msgstr "敬老の日"
 
 msgid "Restart Opentern"
 msgstr "Openternを再起動"
+
+msgid "Restarting"
+msgstr "再起動中"
 
 msgid "Restore factory defaults"
 msgstr "初期設定に戻す"
@@ -5302,6 +5473,9 @@ msgstr "{file}を保存しました。"
 msgid "Saved."
 msgstr "保存しました。"
 
+msgid "Saving a backup"
+msgstr "バックアップを保存中"
+
 msgid "Scale and more"
 msgstr "スケールなど"
 
@@ -5401,6 +5575,9 @@ msgstr "秒"
 msgid "Secret key"
 msgstr "シークレットキー"
 
+msgid "Secure connection failed"
+msgstr "安全な接続に失敗しました"
+
 msgid "See your price alerts as lines on the chart and drag one to move its alert. Turn them on in Chart settings → Scales and lines."
 msgstr "価格アラートをチャート上のラインで表示し、ドラッグでアラートを動かせます。チャート設定 → スケールとラインでオンにします。"
 
@@ -5431,20 +5608,35 @@ msgstr "送信"
 msgid "Send a test email"
 msgstr "テストメールを送信"
 
+msgid "Send a test message"
+msgstr "テストメッセージを送信"
+
 msgid "Send to"
 msgstr "送信先"
+
+msgid "Send to a nearby device"
+msgstr "近くのデバイスに送信"
 
 msgid "Send to another device"
 msgstr "別のデバイスに送信"
 
+msgid "Sending"
+msgstr "送信中"
+
+msgid "Sending to {name}"
+msgstr "{name} に送信中"
+
 msgid "Sending to {peer}"
 msgstr "{peer}に送信中"
 
-msgid "Sending…"
-msgstr "送信中…"
+msgid "Sent to {name}"
+msgstr "{name} に送信しました"
 
 msgid "Sent to {peer}"
 msgstr "{peer}に送信しました"
+
+msgid "Sent. Check Telegram."
+msgstr "送信しました。Telegram を確認してください。"
 
 msgid "Sent. Check your inbox."
 msgstr "送信しました。受信トレイを確認してください。"
@@ -5464,11 +5656,26 @@ msgstr "セッション"
 msgid "Session Volume Profile"
 msgstr "セッション出来高プロファイル"
 
+msgid "Set up Telegram in Settings → Notifications first."
+msgstr "先に 設定 → 通知 で Telegram を設定してください。"
+
+msgid "Set up Telegram in Settings → Notifications."
+msgstr "設定 → 通知 で Telegram を設定してください。"
+
+msgid "Set up email in Settings → Notifications first."
+msgstr "先に 設定 → 通知 でメールを設定してください。"
+
+msgid "Set up email in Settings → Notifications."
+msgstr "設定 → 通知 でメールを設定してください。"
+
 msgid "Settings"
 msgstr "設定"
 
 msgid "Settings → Drawings sets how new drawings look. Right-click the chart for a quick menu."
 msgstr "設定 → 描画で新しい描画の見た目を決めます。チャートを右クリックするとメニューが開きます。"
+
+msgid "Settings → Export and import shows the Opentern apps near you. Pair once, then click one to send your workspace, no code needed."
+msgstr "設定 → エクスポートとインポートに、近くの Opentern アプリが表示されます。一度ペアリングすれば、クリックするだけでワークスペースを送れます。コードは不要です。"
 
 msgid "Settings → Export and import → Import → Receive"
 msgstr "設定 → エクスポートとインポート → インポート → 受信"
@@ -5741,6 +5948,9 @@ msgstr "分割または無償交付"
 
 msgid "Sports Day"
 msgstr "スポーツの日"
+
+msgid "Spot"
+msgstr "現物"
 
 msgid "Spread {0}"
 msgstr "スプレッド {0}"
@@ -6057,12 +6267,6 @@ msgstr "ティースのオフセット"
 msgid "Telegram"
 msgstr ""
 
-msgid "Telegram bot token"
-msgstr "Telegramボットトークン"
-
-msgid "Telegram chat id"
-msgstr "TelegramチャットID"
-
 msgid "Template"
 msgstr "テンプレート"
 
@@ -6341,6 +6545,9 @@ msgstr "時刻"
 msgid "Time Weighted Average Price"
 msgstr "時間加重平均価格"
 
+msgid "Timed out"
+msgstr "タイムアウトしました"
+
 msgid "Timeframe"
 msgstr "時間枠"
 
@@ -6367,6 +6574,9 @@ msgstr "東京"
 
 msgid "Tomorrow"
 msgstr "明日"
+
+msgid "Tone"
+msgstr "トーン"
 
 msgid "Too many wrong codes. Start again."
 msgstr "誤ったコードが多すぎます。最初からやり直してください。"
@@ -6485,6 +6695,18 @@ msgstr "トゥルーレンジ"
 msgid "True Strength Index"
 msgstr "真の強度指数"
 
+msgid "Trust"
+msgstr "信頼する"
+
+msgid "Trust {peer}?"
+msgstr "{peer} を信頼しますか？"
+
+msgid "Trusted devices on this network can send to this one while Opentern is open. Nothing else can see it."
+msgstr "Opentern が開いている間、このネットワーク上の信頼したデバイスはここに送信できます。それ以外からは見えません。"
+
+msgid "Trusted {when}"
+msgstr "{when} に信頼"
+
 msgid "Try again"
 msgstr "再試行"
 
@@ -6493,6 +6715,9 @@ msgstr "火"
 
 msgid "Tuesday"
 msgstr "火曜日"
+
+msgid "Turn on Bar magnifier in a strategy's Properties and its stops and limits fill along the smaller bars inside each bar, as on TradingView."
+msgstr "ストラテジーのプロパティでバーマグニファイアをオンにすると、ストップや指値が各バーの中の小さいバーに沿って約定します。TradingView と同じです。"
 
 msgid "Turn on to trade from the ladder (paper only)"
 msgstr "オンにすると板から取引できます (ペーパーのみ)"
@@ -6541,6 +6766,9 @@ msgstr "連邦予算セッション"
 
 msgid "Unrealized"
 msgstr "未実現"
+
+msgid "Until I stop it"
+msgstr "止めるまで"
 
 msgid "Untitled"
 msgstr "無題"
@@ -6655,6 +6883,9 @@ msgstr "指数MAを使う"
 msgid "Use Google's Antigravity CLI beside Claude and Codex. It runs your own agy with your own sign-in, sees the chart and uses the same tools."
 msgstr "Claude や Codex と並べて Google の Antigravity CLI を使えます。あなた自身のサインインで自分の agy を動かし、チャートを見て同じツールを使います。"
 
+msgid "Use an OTP instead"
+msgstr "代わりにワンタイムコードを使う"
+
 msgid "Use an address like socks5://127.0.0.1:7890 or http://127.0.0.1:7890"
 msgstr "socks5://127.0.0.1:7890 や http://127.0.0.1:7890 のようなアドレスを入力してください"
 
@@ -6758,6 +6989,9 @@ msgstr "時間足ごとの表示"
 msgid "Visible Average Price"
 msgstr "可視平均価格"
 
+msgid "Visible as {0}"
+msgstr "{0} として表示中"
+
 msgid "Vol {0}"
 msgstr "出来高 {0}"
 
@@ -6811,6 +7045,15 @@ msgstr "もう一方のデバイスを待っています"
 
 msgid "Waiting for your answer"
 msgstr "回答を待っています"
+
+msgid "Waiting for {name}"
+msgstr "{name} を待っています"
+
+msgid "Waiting for {name} to accept"
+msgstr "{name} の受け入れを待っています"
+
+msgid "Waiting for {peer}"
+msgstr "{peer} を待っています"
 
 msgid "Waiting to buy"
 msgstr "買い待ち"
@@ -6900,6 +7143,9 @@ msgstr "新機能"
 msgid "When Opentern is closed"
 msgstr "Opentern終了時"
 
+msgid "When a webhook, Telegram message or email doesn't go through, the alert's row says why until it works again."
+msgstr "Webhook、Telegram メッセージ、メールが届かないと、アラートの行に理由が表示されます。再び届くまで表示されます。"
+
 msgid "When it's"
 msgstr "条件"
 
@@ -6911,6 +7157,9 @@ msgstr "描画テンプレートを保存するときに「テキストを保持
 
 msgid "Whit Monday"
 msgstr "聖霊降臨祭の月曜日"
+
+msgid "Why an alert didn't arrive"
+msgstr "アラートが届かなかった理由"
 
 msgid "Wick"
 msgstr "ヒゲ"
@@ -7491,6 +7740,13 @@ msgstr "残り{left}"
 msgid "{m}-minute limit"
 msgstr "{m}分間の上限"
 
+msgid "{name} declined"
+msgstr "{name} が拒否しました"
+
+#, message
+msgid "{name} didn't trust this device."
+msgstr "{name} はこのデバイスを信頼しませんでした。"
+
 #, message
 msgid "{name} isn't signed in. Run {cmd} in a terminal once to sign in, then try again."
 msgstr "{name}はサインインしていません。ターミナルで{cmd}を一度実行してサインインし、再度お試しください。"
@@ -7520,6 +7776,9 @@ msgstr "{n}日"
 msgid "{n} drawings"
 msgstr "描画{n}件"
 
+msgid "{n} exchanges"
+msgstr "{n} 取引所"
+
 msgid "{n} hours"
 msgstr "{n}時間"
 
@@ -7535,6 +7794,9 @@ msgstr "{n}秒"
 msgid "{n} symbols"
 msgstr "{n}銘柄"
 
+msgid "{n} times"
+msgstr "{n} 回"
+
 msgid "{n} weeks"
 msgstr "{n}週間"
 
@@ -7543,6 +7805,9 @@ msgstr "{n}{plus}年"
 
 msgid "{n}{plus} yrs"
 msgstr "{n}{plus}年"
+
+msgid "{peer} stopped sending"
+msgstr "{peer} が送信を中止しました"
 
 msgid "{p} runs of {combos} combinations on the chart's {n} bars."
 msgstr "チャートの{n}本で、{combos}通りのうち{p}回実行。"

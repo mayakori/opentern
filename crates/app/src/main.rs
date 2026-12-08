@@ -47,7 +47,9 @@ mod logos;
 mod logos_bundled;
 mod motion;
 mod multi;
+mod nearby;
 mod notes;
+mod notify_page;
 mod objects;
 mod onboarding;
 mod overview;
@@ -64,6 +66,7 @@ mod settings;
 mod shell;
 mod side;
 mod snapshot;
+mod sound;
 mod sources;
 mod strategy;
 mod sysfonts;
@@ -246,8 +249,7 @@ fn main() -> eframe::Result<()> {
     // attempt may already have taken the store; reopen it from disk then.
     let slot = std::rc::Rc::new(std::cell::RefCell::new(Some(store)));
 
-    // The window icon (made by scripts/make-icons.py).
-    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon-512.png")).unwrap_or_default();
+    let icon = windows::window_icon();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_icon(icon)

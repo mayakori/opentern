@@ -23,6 +23,12 @@ msgstr "«{0}» — не адрес почты."
 msgid "% of equity"
 msgstr "% капитала"
 
+msgid "%-d %b %H:%M"
+msgstr ""
+
+msgid "%-d %b %Y"
+msgstr ""
+
 msgid "%B %Y"
 msgstr ""
 
@@ -280,6 +286,9 @@ msgstr "Над линией"
 msgid "Absolute"
 msgstr "Абсолютное"
 
+msgid "Accept and restart"
+msgstr "Принять и перезапустить"
+
 msgid "Access token"
 msgstr "Токен доступа"
 
@@ -393,6 +402,9 @@ msgstr "Агент"
 msgid "Agent panel"
 msgstr "Панель агента"
 
+msgid "Alarm"
+msgstr "Будильник"
+
 msgid "Alert"
 msgstr "Оповещение"
 
@@ -401,6 +413,9 @@ msgstr "Линии оповещений"
 
 msgid "Alert or line from the price scale"
 msgstr "Оповещение или линия от ценовой шкалы"
+
+msgid "Alert sounds of their own"
+msgstr "Свои звуки оповещений"
 
 msgid "Alerts"
 msgstr "Оповещения"
@@ -433,8 +448,14 @@ msgstr "Все бары"
 msgid "All caught up"
 msgstr "Всё прочитано"
 
+msgid "All exchanges"
+msgstr "Все биржи"
+
 msgid "All sectors (Esc)"
 msgstr "Все секторы (Esc)"
+
+msgid "All types"
+msgstr "Все типы"
 
 msgid "Allow"
 msgstr "Разрешить"
@@ -701,6 +722,9 @@ msgstr ""
 msgid "BOP"
 msgstr ""
 
+msgid "Back"
+msgstr "Назад"
+
 msgid "Back to alerts"
 msgstr "Назад к оповещениям"
 
@@ -761,6 +785,12 @@ msgstr "Значения изменения бара"
 msgid "Bar color"
 msgstr "Цвет баров"
 
+msgid "Bar magnifier"
+msgstr "Увеличение баров"
+
+msgid "Bar magnifier for strategies"
+msgstr "Увеличение баров для стратегий"
+
 msgid "Bar replay"
 msgstr "Воспроизведение баров"
 
@@ -796,6 +826,9 @@ msgstr "Тип средней основы"
 
 msgid "Bayesian"
 msgstr "Байесовский"
+
+msgid "Beep"
+msgstr "Сигнал"
 
 msgid "Begin"
 msgstr "Начать"
@@ -860,6 +893,9 @@ msgstr "Стакан"
 
 msgid "Borders"
 msgstr "Границы"
+
+msgid "Bot token"
+msgstr "Токен бота"
 
 msgid "Bought"
 msgstr "Куплено"
@@ -1153,6 +1189,9 @@ msgstr "Графики в отдельных окнах"
 msgid "Charts, scripts and backtests. All on your own machine."
 msgstr "Графики, скрипты и бэктесты. Всё на вашем компьютере."
 
+msgid "Chat id"
+msgstr "ID чата"
+
 msgid "Chats"
 msgstr "Чаты"
 
@@ -1164,6 +1203,9 @@ msgstr "Проверить обновления"
 
 msgid "Check for updates when Opentern starts"
 msgstr "Проверять обновления при запуске Opentern"
+
+msgid "Check that both screens show this code."
+msgstr "Убедитесь, что на обоих экранах этот код."
 
 #, message
 msgid "Check {0}"
@@ -1191,8 +1233,14 @@ msgstr "Изм.% сегодня"
 msgid "Children's Day"
 msgstr "День детей"
 
+msgid "Chime"
+msgstr "Колокольчик"
+
 msgid "Choose a Fib's levels with Levels on its bar, and save any drawing's style as a template."
 msgstr "Выбирайте уровни Fib кнопкой «Уровни» на его панели и сохраняйте стиль любого рисунка как шаблон."
+
+msgid "Choose a device"
+msgstr "Выберите устройство"
 
 msgid "Choose a scripts folder"
 msgstr "Выберите папку скриптов"
@@ -1248,6 +1296,9 @@ msgstr "Очистить кэш"
 msgid "Clear everything?"
 msgstr "Очистить всё?"
 
+msgid "Clear filters"
+msgstr "Сбросить фильтры"
+
 msgid "Clear history"
 msgstr "Очистить историю"
 
@@ -1299,6 +1350,9 @@ msgstr "Только закрытые бары"
 #, message
 msgid "Closed {0}."
 msgstr "{0}: закрыто."
+
+msgid "Closer to TradingView"
+msgstr "Ближе к TradingView"
 
 msgid "Closes {0}"
 msgstr "Закрытие в {0}"
@@ -1394,8 +1448,14 @@ msgstr "Подключение"
 msgid "Connecting directly until it's back. Check that it's running, or set a proxy in Settings → Data providers."
 msgstr "Пока он не вернётся, подключение идёт напрямую. Проверьте, что он запущен, или задайте прокси в Настройки → Поставщики данных."
 
+msgid "Connecting to {name}"
+msgstr "Подключение к {name}"
+
 msgid "Connection dropped, trying again"
 msgstr "Соединение прервалось, повторная попытка"
+
+msgid "Connection refused"
+msgstr "Соединение отклонено"
 
 msgid "Connors RSI"
 msgstr "RSI Коннорса"
@@ -1461,6 +1521,13 @@ msgstr "Сейчас не удалось проверить обновления
 msgid "Couldn't check. Make sure you are connected to the internet."
 msgstr "Не удалось проверить. Убедитесь, что есть подключение к интернету."
 
+msgid "Couldn't connect"
+msgstr "Не удалось подключиться"
+
+#, message
+msgid "Couldn't connect to {name}. Check that both are on the same network, then try again."
+msgstr "Не удалось подключиться к {name}. Убедитесь, что оба устройства в одной сети, и попробуйте снова."
+
 #, message
 msgid "Couldn't connect. Check your internet connection."
 msgstr "Нет соединения. Проверьте подключение к интернету."
@@ -1501,6 +1568,10 @@ msgid "Couldn't make the folder: {e}"
 msgstr "Не удалось создать папку: {e}"
 
 #, message
+msgid "Couldn't make this device's key."
+msgstr "Не удалось создать ключ этого устройства."
+
+#, message
 msgid "Couldn't move it: {e}"
 msgstr "Не удалось переместить: {e}"
 
@@ -1511,6 +1582,13 @@ msgstr "Не удалось открыть буфер обмена: {e}"
 #, message
 msgid "Couldn't paste it: {e}"
 msgstr "Не удалось вставить: {e}"
+
+msgid "Couldn't play the sound"
+msgstr "Не удалось воспроизвести звук"
+
+#, message
+msgid "Couldn't play the sound: {e}"
+msgstr "Не удалось воспроизвести звук: {e}"
 
 #, message
 msgid "Couldn't reach Yahoo."
@@ -1566,6 +1644,9 @@ msgstr "Не удалось сохранить в связке ключей: {e}
 msgid "Couldn't save: {e}"
 msgstr "Не удалось сохранить: {e}"
 
+msgid "Couldn't send"
+msgstr "Не удалось отправить"
+
 #, message
 msgid "Couldn't set Opentern to start at login: {e}"
 msgstr "Не удалось включить запуск Opentern при входе: {e}"
@@ -1587,6 +1668,9 @@ msgstr "Не удалось обновить: {0}. Нажмите, чтобы п
 #, message
 msgid "Couldn't update: {e}"
 msgstr "Не удалось обновить: {e}"
+
+msgid "Couldn't use the local network."
+msgstr "Не удалось использовать локальную сеть."
 
 msgid "Count in the index"
 msgstr "Учитывать в индексе"
@@ -1733,6 +1817,9 @@ msgstr "дек."
 msgid "December"
 msgstr "декабрь"
 
+msgid "Decline"
+msgstr "Отклонить"
+
 msgid "Declined"
 msgstr "Отклонено"
 
@@ -1741,6 +1828,9 @@ msgstr "Более глубокие слои, тонкие границы, св�
 
 msgid "Default"
 msgstr "По умолчанию"
+
+msgid "Default ({0})"
+msgstr "По умолчанию ({0})"
 
 msgid "Default for new tabs"
 msgstr "По умолчанию для новых вкладок"
@@ -2319,8 +2409,11 @@ msgstr "Заливка"
 msgid "Fill in every field first."
 msgstr "Сначала заполните все поля."
 
-msgid "Fill in the SMTP server, your address and where to send, or turn email off."
-msgstr "Укажите SMTP-сервер, свой адрес и получателя или отключите почту."
+msgid "Fill in the SMTP server, your address and where to send."
+msgstr "Укажите SMTP-сервер, свой адрес и куда отправлять."
+
+msgid "Fill on real prices"
+msgstr "Исполнять по реальным ценам"
 
 msgid "Fill orders on bar close"
 msgstr "Исполнять заявки на закрытии бара"
@@ -2328,12 +2421,21 @@ msgstr "Исполнять заявки на закрытии бара"
 msgid "Fills"
 msgstr "Заливки"
 
+msgid "Fills orders on past bars along the smaller bars inside them, as TradingView's bar magnifier does"
+msgstr "Исполняет ордера на прошлых барах по меньшим барам внутри них, как увеличение баров в TradingView"
+
 msgid "Filter"
 msgstr "Фильтр"
+
+msgid "Filters in symbol search"
+msgstr "Фильтры в поиске символа"
 
 #, message
 msgid "Find files: {0}"
 msgstr "Найти файлы: {0}"
+
+msgid "Findable by trusted devices"
+msgstr "Видно доверенным устройствам"
 
 msgid "First trade"
 msgstr "С первой сделки"
@@ -2376,6 +2478,9 @@ msgstr "Инструменты прогноза и измерения"
 
 msgid "Forex"
 msgstr "Форекс"
+
+msgid "Forget"
+msgstr "Забыть"
 
 msgid "Forward one bar"
 msgstr "Вперёд на один бар"
@@ -2466,6 +2571,9 @@ msgstr "Геометрические фигуры"
 msgid "Get an alert when a price moves by a percentage within a few bars, or set one alert on every symbol in a watchlist. Pick Change in % or Every symbol in."
 msgstr "Получайте оповещение, когда цена сдвигается на заданный процент за несколько баров, или поставьте одно оповещение на каждый символ списка. Выберите «Изменение в %» или «Каждый символ в»."
 
+msgid "Getting your data ready"
+msgstr "Подготовка данных"
+
 msgid "GitHub couldn't be reached. Check your connection and try again."
 msgstr "Не удалось связаться с GitHub. Проверьте подключение и повторите попытку."
 
@@ -2525,6 +2633,9 @@ msgstr ""
 
 msgid "Hangul Proclamation Day"
 msgstr "День хангыля"
+
+msgid "Harp"
+msgstr "Арфа"
 
 msgid "Head"
 msgstr "Голова"
@@ -2633,6 +2744,9 @@ msgstr "Горизонтальная панель"
 
 msgid "Horz grid lines"
 msgstr "Гориз. сетка"
+
+msgid "Host not found"
+msgstr "Хост не найден"
 
 msgid "Hotlists"
 msgstr "Лидеры рынка"
@@ -2869,8 +2983,8 @@ msgstr "Каги"
 msgid "Keep checking alerts"
 msgstr "Продолжать проверять оповещения"
 
-msgid "Keep checking, even after a restart"
-msgstr "Продолжать, даже после перезагрузки"
+msgid "Keep checking, even after your computer restarts"
+msgstr "Продолжать проверку и после перезагрузки компьютера"
 
 msgid "Keep text"
 msgstr "Оставить текст"
@@ -3216,6 +3330,9 @@ msgstr "Просмотрено: {0}"
 msgid "Looked up indicators"
 msgstr "Найдены индикаторы"
 
+msgid "Looking for nearby devices"
+msgstr "Поиск устройств поблизости"
+
 msgid "Looking for your other device"
 msgstr "Поиск другого устройства"
 
@@ -3389,6 +3506,9 @@ msgstr "Маржа для коротких позиций"
 
 msgid "Margin in use {0}{unit} · Buying power {1}{unit}"
 msgstr "Используемая маржа {0}{unit} · Покупательная способность {1}{unit}"
+
+msgid "Marimba"
+msgstr "Маримба"
 
 msgid "Marine Day"
 msgstr "День моря"
@@ -3701,6 +3821,9 @@ msgstr "Множитель 3"
 msgid "Municipal Corporation Elections (Maharashtra)"
 msgstr "Муниципальные выборы (Махараштра)"
 
+msgid "Mute"
+msgstr "Без звука"
+
 msgid "My plan includes SIP"
 msgstr "Мой тариф включает SIP"
 
@@ -3776,6 +3899,9 @@ msgstr "Новый счёт"
 
 msgid "New chat"
 msgstr "Новый чат"
+
+msgid "New device? On it, open Export and import → Import → Receive."
+msgstr "Новое устройство? Откройте на нём Экспорт и импорт → Импорт → Получить."
 
 msgid "New folder"
 msgstr "Новая папка"
@@ -3890,6 +4016,9 @@ msgstr "Индексов пока нет"
 msgid "No lists match"
 msgstr "Списки не найдены"
 
+msgid "No longer visible"
+msgstr "Больше не видно"
+
 msgid "No matches"
 msgstr "Ничего не найдено"
 
@@ -3936,6 +4065,9 @@ msgstr "Скриптов пока нет. Нажмите +, чтобы созд�
 
 msgid "No section"
 msgstr "Без раздела"
+
+msgid "No sound player found"
+msgstr "Проигрыватель звука не найден"
 
 msgid "No strategy on the chart"
 msgstr "На графике нет стратегии"
@@ -3985,6 +4117,9 @@ msgstr "Пока недостаточно недель истории"
 
 msgid "Not installed"
 msgstr "Не установлено"
+
+msgid "Not set up"
+msgstr "Не настроено"
 
 msgid "Not yet tried with a real account. Compare its prices with another source before relying on them."
 msgstr "Ещё не проверено на реальном счёте. Сверьте цены с другим источником, прежде чем полагаться на них."
@@ -4106,6 +4241,9 @@ msgstr "Вкл."
 msgid "On Balance Volume"
 msgstr "Балансовый объём"
 
+msgid "On a Heikin Ashi chart, fills orders at the real prices, not the chart's"
+msgstr "На графике Heikin Ashi исполняет ордера по реальным ценам, а не по ценам графика"
+
 msgid "On a network that blocks market data, add a proxy in Settings → Data providers, or Opentern uses your computer's. A red notice shows if it stops answering."
 msgstr "Если сеть блокирует рыночные данные, добавьте прокси в Настройки → Поставщики данных, или Opentern возьмёт прокси компьютера. Красное уведомление появится, если он перестанет отвечать."
 
@@ -4115,8 +4253,14 @@ msgstr "На графике"
 msgid "On the line"
 msgstr "На линии"
 
+msgid "On your other device, open Export and import → Send to another device."
+msgstr "На другом устройстве откройте Экспорт и импорт → Отправить на другое устройство."
+
 msgid "OnBalanceVolume"
 msgstr "Балансовый объём"
+
+msgid "Once"
+msgstr "Один раз"
 
 msgid "Once per bar"
 msgstr "Раз за бар"
@@ -4362,6 +4506,12 @@ msgstr ""
 msgid "Paid between longs and shorts at the countdown's end. Positive: longs pay shorts."
 msgstr "Выплачивается между лонгами и шортами в конце отсчёта. Плюс: лонги платят шортам."
 
+msgid "Pair"
+msgstr "Связать"
+
+msgid "Pair with {name}?"
+msgstr "Связать с {name}?"
+
 msgid "Paper Trading"
 msgstr "Демоторговля"
 
@@ -4409,11 +4559,11 @@ msgstr "Вставить изображение"
 msgid "Paste it anywhere."
 msgstr "Вставьте его куда угодно."
 
-msgid "Paste the email password (an app password), or turn email off."
-msgstr "Вставьте пароль почты (пароль приложения) или отключите почту."
+msgid "Paste the email password (an app password)."
+msgstr "Вставьте пароль почты (пароль приложения)."
 
-msgid "Paste your Telegram bot token, or turn Telegram off."
-msgstr "Вставьте токен бота Telegram или отключите Telegram."
+msgid "Paste your Telegram bot token."
+msgstr "Вставьте токен вашего Telegram-бота."
 
 #, message
 msgid "Pasted {dest}."
@@ -4479,15 +4629,24 @@ msgstr "Результаты"
 msgid "Periods"
 msgstr "Периоды"
 
+msgid "Perpetual"
+msgstr "Бессрочный"
+
 msgid "Pick a date"
 msgstr "Выбрать дату"
 
 msgid "Pick a symbol"
 msgstr "Выберите символ"
 
+msgid "Pick a tone, how many times it plays and how loud in Settings → Notifications. It works even with notifications off, and closing the alert's card stops it."
+msgstr "Выберите звук, сколько раз он играет и его громкость в Настройки → Уведомления. Он звучит даже при выключенных уведомлениях, а закрытие карточки оповещения его останавливает."
+
 #, message
 msgid "Pick at least one input to optimize."
 msgstr "Выберите хотя бы один параметр для оптимизации."
+
+msgid "Pick exchanges, and Spot or Perpetual for coins, beside the tabs. Search remembers them for next time."
+msgstr "Выберите биржи, а для монет — Спот или Бессрочный, рядом с вкладками. Поиск запомнит их на следующий раз."
 
 msgid "Pick the markets to follow"
 msgstr "Выберите рынки для отслеживания"
@@ -4501,6 +4660,9 @@ msgstr "Выберите агента"
 msgid "Pick your first chart"
 msgstr "Выберите первый график"
 
+msgid "Pine functions in loops, one-cancels-the-other orders and Heikin Ashi fills match TradingView, and alerts no longer fire on a late price."
+msgstr "Функции Pine в циклах, ордера, где один отменяет другой, и исполнения на Хейкен-Аши совпадают с TradingView, а оповещения больше не срабатывают на запоздалой цене."
+
 msgid "Pine inputs as on TradingView"
 msgstr "Входные параметры Pine как в TradingView"
 
@@ -4509,6 +4671,9 @@ msgstr "Графики Pine как в TradingView"
 
 msgid "Pine, Luau and JavaScript scripts stay sealed inside Opentern. They are safer alternatives."
 msgstr "Скрипты Pine, Luau и JavaScript изолированы внутри Opentern. Это более безопасный вариант."
+
+msgid "Ping"
+msgstr "Пинг"
 
 msgid "Pink"
 msgstr "Розовый"
@@ -5017,6 +5182,9 @@ msgstr "Ренко"
 msgid "Reopen closed workspace"
 msgstr "Вернуть закрытую рабочую область"
 
+msgid "Repeat"
+msgstr "Повтор"
+
 msgid "Replace"
 msgstr "Заменить"
 
@@ -5080,6 +5248,9 @@ msgstr "День почитания пожилых"
 
 msgid "Restart Opentern"
 msgstr "Перезапустить Opentern"
+
+msgid "Restarting"
+msgstr "Перезапуск"
 
 msgid "Restore factory defaults"
 msgstr "Вернуть заводские настройки"
@@ -5302,6 +5473,9 @@ msgstr "{file}: сохранено."
 msgid "Saved."
 msgstr "Сохранено."
 
+msgid "Saving a backup"
+msgstr "Сохранение резервной копии"
+
 msgid "Scale and more"
 msgstr "Шкала и прочее"
 
@@ -5401,6 +5575,9 @@ msgstr "Секунды"
 msgid "Secret key"
 msgstr "Секретный ключ"
 
+msgid "Secure connection failed"
+msgstr "Ошибка защищённого соединения"
+
 msgid "See your price alerts as lines on the chart and drag one to move its alert. Turn them on in Chart settings → Scales and lines."
 msgstr "Ценовые оповещения видны как линии на графике; перетащите линию, чтобы сдвинуть оповещение. Включаются в Настройках графика → Шкалы и линии."
 
@@ -5431,20 +5608,35 @@ msgstr "Отправить"
 msgid "Send a test email"
 msgstr "Отправить тестовое письмо"
 
+msgid "Send a test message"
+msgstr "Отправить тестовое сообщение"
+
 msgid "Send to"
 msgstr "Кому"
+
+msgid "Send to a nearby device"
+msgstr "Отправка на устройство рядом"
 
 msgid "Send to another device"
 msgstr "Отправить на другое устройство"
 
+msgid "Sending"
+msgstr "Отправка"
+
+msgid "Sending to {name}"
+msgstr "Отправка на {name}"
+
 msgid "Sending to {peer}"
 msgstr "Отправка на {peer}"
 
-msgid "Sending…"
-msgstr "Отправка…"
+msgid "Sent to {name}"
+msgstr "Отправлено на {name}"
 
 msgid "Sent to {peer}"
 msgstr "Отправлено на {peer}"
+
+msgid "Sent. Check Telegram."
+msgstr "Отправлено. Проверьте Telegram."
 
 msgid "Sent. Check your inbox."
 msgstr "Отправлено. Проверьте почту."
@@ -5464,11 +5656,26 @@ msgstr "Сессия"
 msgid "Session Volume Profile"
 msgstr "Профиль объёма сессии"
 
+msgid "Set up Telegram in Settings → Notifications first."
+msgstr "Сначала настройте Telegram в Настройки → Уведомления."
+
+msgid "Set up Telegram in Settings → Notifications."
+msgstr "Настройте Telegram в Настройки → Уведомления."
+
+msgid "Set up email in Settings → Notifications first."
+msgstr "Сначала настройте почту в Настройки → Уведомления."
+
+msgid "Set up email in Settings → Notifications."
+msgstr "Настройте почту в Настройки → Уведомления."
+
 msgid "Settings"
 msgstr "Настройки"
 
 msgid "Settings → Drawings sets how new drawings look. Right-click the chart for a quick menu."
 msgstr "Настройки → Рисование задают вид новых рисунков. Правый клик по графику открывает быстрое меню."
+
+msgid "Settings → Export and import shows the Opentern apps near you. Pair once, then click one to send your workspace, no code needed."
+msgstr "Настройки → Экспорт и импорт показывает приложения Opentern рядом с вами. Свяжите их один раз, затем нажмите на одно, чтобы отправить рабочее пространство, без кода."
 
 msgid "Settings → Export and import → Import → Receive"
 msgstr "Настройки → Экспорт и импорт → Импорт → Получить"
@@ -5741,6 +5948,9 @@ msgstr "Сплит или бонус"
 
 msgid "Sports Day"
 msgstr "День спорта"
+
+msgid "Spot"
+msgstr "Спот"
 
 msgid "Spread {0}"
 msgstr "Спред {0}"
@@ -6057,12 +6267,6 @@ msgstr "Сдвиг зубов"
 msgid "Telegram"
 msgstr ""
 
-msgid "Telegram bot token"
-msgstr "Токен бота Telegram"
-
-msgid "Telegram chat id"
-msgstr "ID чата Telegram"
-
 msgid "Template"
 msgstr "Шаблон"
 
@@ -6341,6 +6545,9 @@ msgstr "Время"
 msgid "Time Weighted Average Price"
 msgstr "Средневзвешенная по времени цена"
 
+msgid "Timed out"
+msgstr "Время ожидания истекло"
+
 msgid "Timeframe"
 msgstr "Таймфрейм"
 
@@ -6367,6 +6574,9 @@ msgstr "Токио"
 
 msgid "Tomorrow"
 msgstr "Завтра"
+
+msgid "Tone"
+msgstr "Мелодия"
 
 msgid "Too many wrong codes. Start again."
 msgstr "Слишком много неверных кодов. Начните заново."
@@ -6485,6 +6695,18 @@ msgstr "Истинный диапазон"
 msgid "True Strength Index"
 msgstr "Индекс истинной силы"
 
+msgid "Trust"
+msgstr "Доверять"
+
+msgid "Trust {peer}?"
+msgstr "Доверять {peer}?"
+
+msgid "Trusted devices on this network can send to this one while Opentern is open. Nothing else can see it."
+msgstr "Доверенные устройства в этой сети могут отправлять сюда, пока Opentern открыт. Больше никто его не видит."
+
+msgid "Trusted {when}"
+msgstr "Доверено {when}"
+
 msgid "Try again"
 msgstr "Повторить"
 
@@ -6493,6 +6715,9 @@ msgstr "вт"
 
 msgid "Tuesday"
 msgstr "вторник"
+
+msgid "Turn on Bar magnifier in a strategy's Properties and its stops and limits fill along the smaller bars inside each bar, as on TradingView."
+msgstr "Включите Увеличение баров в Свойствах стратегии, и её стопы и лимиты исполняются по меньшим барам внутри каждого бара, как в TradingView."
 
 msgid "Turn on to trade from the ladder (paper only)"
 msgstr "Включите, чтобы торговать из стакана (только бумажная)"
@@ -6541,6 +6766,9 @@ msgstr "Сессия бюджета Индии"
 
 msgid "Unrealized"
 msgstr "Нереализовано"
+
+msgid "Until I stop it"
+msgstr "Пока не остановлю"
 
 msgid "Untitled"
 msgstr "Без названия"
@@ -6655,6 +6883,9 @@ msgstr "Экспоненциальная средняя"
 msgid "Use Google's Antigravity CLI beside Claude and Codex. It runs your own agy with your own sign-in, sees the chart and uses the same tools."
 msgstr "Используйте Antigravity CLI от Google рядом с Claude и Codex. Он запускает ваш собственный agy с вашим входом, видит график и пользуется теми же инструментами."
 
+msgid "Use an OTP instead"
+msgstr "Использовать одноразовый код"
+
 msgid "Use an address like socks5://127.0.0.1:7890 or http://127.0.0.1:7890"
 msgstr "Укажите адрес вида socks5://127.0.0.1:7890 или http://127.0.0.1:7890"
 
@@ -6758,6 +6989,9 @@ msgstr "Видимость на интервалах"
 msgid "Visible Average Price"
 msgstr "Видимая средняя цена"
 
+msgid "Visible as {0}"
+msgstr "Видно как {0}"
+
 msgid "Vol {0}"
 msgstr "Объём {0}"
 
@@ -6811,6 +7045,15 @@ msgstr "Ожидание другого устройства"
 
 msgid "Waiting for your answer"
 msgstr "Ждёт вашего ответа"
+
+msgid "Waiting for {name}"
+msgstr "Ожидание {name}"
+
+msgid "Waiting for {name} to accept"
+msgstr "Ожидание, пока {name} примет"
+
+msgid "Waiting for {peer}"
+msgstr "Ожидание {peer}"
 
 msgid "Waiting to buy"
 msgstr "Ждёт покупки"
@@ -6900,6 +7143,9 @@ msgstr "Что нового"
 msgid "When Opentern is closed"
 msgstr "Когда Opentern закрыт"
 
+msgid "When a webhook, Telegram message or email doesn't go through, the alert's row says why until it works again."
+msgstr "Если вебхук, сообщение в Telegram или письмо не доходит, в строке оповещения сказано почему, пока всё не заработает снова."
+
 msgid "When it's"
 msgstr "Когда"
 
@@ -6911,6 +7157,9 @@ msgstr "При сохранении шаблона рисунка отметьт
 
 msgid "Whit Monday"
 msgstr "Духов день"
+
+msgid "Why an alert didn't arrive"
+msgstr "Почему оповещение не дошло"
 
 msgid "Wick"
 msgstr "Тень"
@@ -7491,6 +7740,13 @@ msgstr "осталось {left}"
 msgid "{m}-minute limit"
 msgstr "Лимит на {m} мин"
 
+msgid "{name} declined"
+msgstr "{name}: отклонено"
+
+#, message
+msgid "{name} didn't trust this device."
+msgstr "{name} не доверяет этому устройству."
+
 #, message
 msgid "{name} isn't signed in. Run {cmd} in a terminal once to sign in, then try again."
 msgstr "{name}: вход не выполнен. Один раз запустите {cmd} в терминале, чтобы войти, и попробуйте снова."
@@ -7520,6 +7776,9 @@ msgstr "{n} дн."
 msgid "{n} drawings"
 msgstr "Рисунков: {n}"
 
+msgid "{n} exchanges"
+msgstr "Бирж: {n}"
+
 msgid "{n} hours"
 msgstr "{n} ч"
 
@@ -7535,6 +7794,9 @@ msgstr "{n} с"
 msgid "{n} symbols"
 msgstr "Символов: {n}"
 
+msgid "{n} times"
+msgstr "Раз: {n}"
+
 msgid "{n} weeks"
 msgstr "{n} нед."
 
@@ -7543,6 +7805,9 @@ msgstr "{n}{plus} г."
 
 msgid "{n}{plus} yrs"
 msgstr "{n}{plus} г."
+
+msgid "{peer} stopped sending"
+msgstr "{peer} прекратил отправку"
 
 msgid "{p} runs of {combos} combinations on the chart's {n} bars."
 msgstr "Прогонов: {p} из {combos} комбинаций, баров на графике: {n}."
